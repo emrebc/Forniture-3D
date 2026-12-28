@@ -80,8 +80,8 @@ const nav: [Panel, LucideIcon][] = [
   ["Odalar", House],
   ["Mobilya", Armchair],
   ["Yapı", DoorOpen],
-  ["Yüzeyler", SwatchBook],
   ["Eşyalar", Layers3],
+  ["Yüzeyler", SwatchBook],
 ];
 const small = () => matchMedia("(max-width: 820px)").matches;
 type Session = {

@@ -31,13 +31,13 @@ import type { Kind, Item, Project, Room } from "./types";
 import { area, bounds, isWall, doorWarning } from "./geometry";
 import { world } from "./interior";
 import type { Target } from "./Workspace";
-export type Panel = "Odalar" | "Mobilya" | "Yapı" | "Yüzeyler" | "Eşyalar";
+export type Panel = "Odalar" | "Mobilya" | "Yapı" | "Eşyalar" | "Yüzeyler";
 export const titles = {
   Odalar: "Odalar",
   Mobilya: "Mobilyalar",
   Yapı: "Yapı elemanları",
-  Yüzeyler: "Yüzeyler",
   Eşyalar: "Eşya listesi",
+  Yüzeyler: "Yüzeyler",
 };
 import { photo } from "./assets";
 export { photo };

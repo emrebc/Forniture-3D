@@ -181,3 +181,31 @@ test("Dolu bir odaya çift dokunulduğunda odanın içine girilir", async ({
     await p.close();
   }
 });
+
+test("Yüzeyler masaüstünde Eşyalar'ın altında, telefonda hemen sağında yer alır", async ({
+  page: p,
+}) => {
+  await p.goto("/?plan=110&view=2d");
+  const nav = p.getByRole("navigation");
+  await expect(nav.getByRole("button")).toHaveText([
+    "Odalar",
+    "Mobilya",
+    "Yapı",
+    "Eşyalar",
+    "Yüzeyler",
+    "Yardım",
+  ]);
+  for (const width of [1366, 320]) {
+    await p.setViewportSize({ width, height: width === 320 ? 640 : 850 });
+    const items = await btn(p, "Eşyalar").boundingBox();
+    const surfaces = await btn(p, "Yüzeyler").boundingBox();
+    if (width === 320) expect(surfaces!.x).toBeGreaterThan(items!.x);
+    else expect(surfaces!.y).toBeGreaterThan(items!.y);
+    await btn(p, "Eşyalar").click();
+    await expect(
+      p.getByRole("heading", { name: "Eşya listesi" }),
+    ).toBeVisible();
+    await btn(p, "Yüzeyler").click();
+    await expect(p.getByLabel("Yüzeylerin uygulanacağı alan")).toHaveValue("");
+  }
+});
