@@ -1,8 +1,9 @@
 import { Staging, type Tray } from "./Staging";
-import { useRef, useLayoutEffect, useState, useEffect } from "react";
+import { useRef, useLayoutEffect, useState, useEffect, useMemo } from "react";
 import type { PointerEvent, DragEvent, ReactNode } from "react";
 import {
   MousePointer2,
+  Magnet,
   Pencil,
   Hand,
   Rotate3D,
@@ -24,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import type { Room, Item, Point, Kind } from "./types";
+import { snapFurniture, type SnapGuide } from "./furnitureSnap";
 import { Studio, home } from "./studio";
 import {
   inside,
@@ -141,10 +143,22 @@ export function Workspace({
     [full, expand] = useState(false);
   const [ruler, setRuler] = useState<Point[]>([]),
     [support, supported] = useState(true);
-  const [preview, previewAt] = useState<Target>(),
+  const [snapping, setSnapping] = useState(true);
+  const [bypass, setBypass] = useState(false);
+  const [rawPreview, previewAt] = useState<Target>(),
     [moving, moveTo] = useState<Room>();
   const [dragKind, setKind] = useState<Item>();
   const [draftDropped, setDraftDropped] = useState(false);
+  function align(target: Target, alt = false): Target & { guide?: SnapGuide } {
+    if (!snapping || alt || !studio.current) return target;
+    const hit = snapFurniture(target.i, target.r, rooms, studio.current.scale);
+    return hit ? { r: target.r, ...hit } : target;
+  }
+  const preview = useMemo(
+    () => rawPreview && align(rawPreview, bypass),
+    [rawPreview, bypass, snapping, rooms],
+  );
+  const guide = preview?.guide;
   const active = preview || draft;
   const msg = moving
     ? roomError(moving, rooms)
@@ -233,6 +247,7 @@ export function Workspace({
         view(
           firstView(scene.frame.rooms[0], scene.frame.all, scene.frame.plan),
         );
+      if (e.key === "Alt") setBypass(e.type === "keydown");
       if (e.code === "Space") space.current = e.type === "keydown";
       if (e.key === "Escape") {
         expand(false);
@@ -242,6 +257,7 @@ export function Workspace({
     };
     const blur = () => {
       space.current = false;
+      setBypass(false);
       endGesture();
     };
     window.addEventListener("blur", blur);
@@ -284,6 +300,7 @@ export function Workspace({
         rooms: all ? rooms : [room],
         context: rooms,
         selected: undefined,
+        guide: undefined,
         bad: undefined,
         fixed: undefined,
       });
@@ -300,6 +317,7 @@ export function Workspace({
       all,
       selected: active?.i.id ?? sel,
       positioning: !!active,
+      guide,
       radius,
       bad: msg ? (moving?.id ?? active?.i.id) : undefined,
       measures,
@@ -452,7 +470,10 @@ export function Workspace({
           return;
         }
         // Release can precede React rendering the final pointermove.
-        const target = draggedItem(d.i, d.r, diff(s.floor(pt), d.origin));
+        const target = align(
+          draggedItem(d.i, d.r, diff(s.floor(pt), d.origin)),
+          e.altKey,
+        );
         const err = placementError(target.i, target.r, rooms);
         if (err) fail(err);
         else {
@@ -476,7 +497,7 @@ export function Workspace({
         onOpen(d.r);
         tapped.current = { id: "", time: 0 };
       } else if (draft && !draftDropped) {
-        const a = at(draft.i, s.floor(pt), draft.r);
+        const a = align(at(draft.i, s.floor(pt), draft.r), e.altKey);
         move(a.r, a.i);
       } else if (!draft) {
         if (all && d.r && e.pointerType === "touch")
@@ -508,17 +529,23 @@ export function Workspace({
     if (!stored && !type) return;
     const item = stored || dragKind || sized(type!, room);
     if (!dragKind) setKind(item);
-    const target = at(item, ground);
+    const raw = at(item, ground);
     if (drop) {
+      const target = align(raw, e.altKey);
       const err = placementError(target.i, target.r, rooms);
       if (err) fail(err);
       else move(target.r, target.i, true);
       previewAt(undefined);
       setKind(undefined);
-    } else previewAt(target);
+    } else previewAt(raw);
   }
-  const title =
-    tool === "measure"
+  const title = guide
+    ? (guide.kind === "ends"
+        ? "Uçlar hizalı"
+        : guide.kind === "edge"
+          ? "Kenarlar hizalı"
+          : "Tutturuldu") + " · 1 mm"
+    : tool === "measure"
       ? ruler.length === 0
         ? "İlk noktayı seçin"
         : ruler.length === 1
@@ -579,13 +606,14 @@ export function Workspace({
           const pos = local(point);
           const outside =
             pos.x < 0 || pos.x > scene.w || pos.y < 0 || pos.y > scene.h;
-          const target = at(item, scene.floor(pos));
+          const raw = at(item, scene.floor(pos));
           if (!finish) {
-            previewAt(outside ? undefined : target);
+            previewAt(outside ? undefined : raw);
             return;
           }
           previewAt(undefined);
           if (outside) return;
+          const target = align(raw, bypass);
           const error = placementError(target.i, target.r, rooms);
           if (error) fail(error);
           else move(target.r, target.i, true);
@@ -689,6 +717,12 @@ export function Workspace({
           active={tool === "measure"}
           action={() => setTool("measure")}
         />
+        <Icon
+          label="Eşyaları birbirine tuttur"
+          icon={Magnet}
+          active={snapping && !bypass}
+          action={() => setSnapping(!snapping)}
+        />
         {full && (
           <Icon
             label={plan ? "3B Görünüm" : "2B Plan"}
@@ -723,7 +757,11 @@ export function Workspace({
         />
       </div>
       {(title || msg || !support) && (
-        <div role="status" className={"notice " + (msg ? "warning" : "")}>
+        <div
+          role="status"
+          className={"notice " + (msg ? "warning" : guide ? "snap-notice" : "")}
+        >
+          {guide && <Magnet size={15} />}
           {msg && <TriangleAlert size={16} />}
           <span>{msg || title || "WebGL kullanılamıyor. 2B plan açık."}</span>
           {draft && !preview && (

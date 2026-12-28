@@ -315,7 +315,7 @@ function ellipsesTouch(a: Item, b: Item) {
   return radius((lo + hi) / 2) <= 1;
 }
 
-function sharesLayer(a: Item, b: Item) {
+export function sharesLayer(a: Item, b: Item) {
   if (
     a.base + overallHeight(a) < b.base - EPS ||
     b.base + overallHeight(b) < a.base - EPS

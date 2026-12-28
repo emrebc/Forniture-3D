@@ -1,4 +1,5 @@
 import { sizeLabel, isCircular, dimensions } from "./measurements";
+import type { SnapGuide } from "./furnitureSnap";
 import { isDining } from "./dining";
 import { drawDining } from "./diningSymbol";
 import { drawExtra } from "./extraSymbols";
@@ -37,6 +38,7 @@ export type Frame = {
   all: boolean;
   selected?: string;
   positioning?: boolean;
+  guide?: SnapGuide;
   radius?: boolean;
   bad?: string;
   measures: boolean;
@@ -431,6 +433,7 @@ export class Studio {
       this.gl.render(this.scene, cam);
     }
     marks.forEach((fn) => fn());
+    if (f.guide && !bad) this.drawSnap(f.guide);
     const [a, c] = f.ruler;
     if (a) {
       g.save();
@@ -576,6 +579,30 @@ export class Studio {
       g.restore();
     }
     labels.forEach((draw) => draw());
+  }
+  // Project the join at its actual height, even with a tilted camera.
+  private drawSnap(guide: SnapGuide) {
+    const g = this.g;
+    const a = this.project(guide.a, guide.height);
+    const b = this.project(guide.b, guide.height);
+    const dots = guide.kind === "point" ? [a] : [a, b];
+    g.save();
+    g.lineCap = "round";
+    for (const rim of [true, false]) {
+      g.strokeStyle = rim ? "#ffffff" : "#087455";
+      g.lineWidth = rim ? 5.5 : 2.6;
+      line(g, a, b);
+    }
+    for (const p of dots) {
+      g.fillStyle = "#087455";
+      g.strokeStyle = "#fff";
+      g.lineWidth = 1.8;
+      g.beginPath();
+      g.arc(p.x, p.y, guide.kind === "edge" ? 3.3 : 5, 0, 2 * Math.PI);
+      g.fill();
+      g.stroke();
+    }
+    g.restore();
   }
   floorMark(i: Item, r: Room, err: boolean, active: boolean, wall: boolean) {
     const shape = footprint(i).map((pt) => add(pt, r));

@@ -1080,8 +1080,10 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
               sürükleyebilirsiniz. Telefonda karta dokunup “Planda taşı”yı
               seçin. Eşyayı sürükleyin ve onay işaretine dokunun. Kırmızı eşya
               başka bir katıya değiyor veya sınırı aşıyor. Halı üstüne mobilya
-              koyabilirsiniz. Masa takımlarında tabla ölçüsünü veya
-              sandalyelerle toplam ölçüyü girebilirsiniz. Yuvarlak masada
+              koyabilirsiniz. Mıknatıs açıkken yakın kenarlar ve uçlar 1 mm
+              aralıkla hizalanır. Serbest taşımak için mıknatısı kapatın veya
+              Alt (Option) tuşunu basılı tutun. Masa takımlarında tabla ölçüsünü
+              veya sandalyelerle toplam ölçüyü girebilirsiniz. Yuvarlak masada
               tablanın yarıçapını ya da çapını girin. Sandalyeler de orantılı
               olarak büyür.
             </p>

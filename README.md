@@ -79,6 +79,7 @@ Kayıtlar tarayıcı ve adres bazındadır. Tarayıcı verileri silindiğinde, �
 | Tuş | İşlev |
 | --- | --- |
 | V, H, O, M | Seç, kaydır, görünümü döndür, mesafe ölç |
+| Alt (Option) | Sürüklerken eşya tutturmayı geçici olarak kapat |
 | F | Plana sığdır |
 | R, Shift + R | Seçili eşyayı 45° sağa veya sola döndür |
 | Oklar, Shift + oklar | 1 cm veya 10 cm taşı |
@@ -87,6 +88,12 @@ Kayıtlar tarayıcı ve adres bazındadır. Tarayıcı verileri silindiğinde, �
 | Ctrl veya ⌘ + D | Kopyala |
 | Ctrl veya ⌘ + S | Projeyi indir |
 | Delete, Esc | Seçili eşyayı sil, işlemi iptal et |
+
+## Eşyaları birbirine tutturma
+
+Alt araç çubuğundaki **mıknatıs** başlangıçta açıktır. 2B veya 3B görünümde bir eşyayı diğerine yaklaştırın. Yeşil çizgi birleşen kenarı, noktalar uçlarını gösterir. Kenar boyunca kaydırın veya uçlar hizalandığında bırakın. Eşyaların arasında 1 mm kalır. Eşyalar ayrı ayrı taşınabilir.
+
+Serbest taşımak için mıknatısı kapatın veya sürüklerken **Alt (Option)** tuşunu basılı tutun. Sayısal konum girişleri ve ok tuşları tutturmadan etkilenmez. Duvara bağlı elemanlar kendi duvar hizalama kurallarını izler.
 
 ## Ölçüm ve çakışma
 
