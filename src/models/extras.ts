@@ -48,8 +48,8 @@ const paints: Partial<Record<Kind, Paint[]>> = {
     ["tips", "Yeni yapraklar", "#79966a"],
   ],
   arcLamp: [
-    ["shade", "Başlık", "#e6cfaf"],
-    ["base", "Taban", "#454441"],
+    ["shade", "Şapka", "#e6cfaf"],
+    ["base", "Kaide", "#454441"],
     ["light", "Ampul", "#fff0c0"],
   ],
   balcony: [["glass", "Cam", "#bfdee6"], handles, ["rail", "Ray", "#8d9395"]],

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Pipette } from "lucide-react";
-import { catalog, hasCounter } from "./catalog";
 import { isDining } from "./dining";
-import { editableFinishes, primaryFinishChange } from "./parts";
+import { editableFinishes, finishChange } from "./parts";
 import { Icon } from "./common";
 import type { Item } from "./types";
 
@@ -112,8 +111,10 @@ export function PartEditor({
   change: (p: Partial<Item>) => void;
 }) {
   const dining = isDining(i.kind);
-  const [selected, select] = useState(hasCounter(i.kind) ? "counter" : "main");
   const parts = editableFinishes(i);
+  const [selected, select] = useState(parts[0].key);
+  const compact =
+    parts.length === 2 || i.kind === "lamp" || i.kind === "arcLamp";
   const index = Math.max(
     0,
     parts.findIndex((p) => p.key === selected),
@@ -121,41 +122,19 @@ export function PartEditor({
   const { color, key, label } = parts[index];
   const top = dining && key === "main",
     leg = dining && key === "legs";
-  function applyColor(value: string) {
-    if (
-      value === color &&
-      !(
-        key === "main" &&
-        hasCounter(i.kind) &&
-        (i.parts?.doors || i.parts?.base)
-      )
-    )
-      return;
-    if (key === "main") change(primaryFinishChange(i, value));
-    else if (key === "counter") change({ counter: value });
-    else change({ parts: { ...i.parts, [key]: value } });
+  function applyColor(value?: string) {
+    const patch = finishChange(i, parts[index], value);
+    if (patch) change(patch);
   }
   function reset() {
-    if (key === "main") {
-      const match = top && tops.find(([m]) => m === i.topMaterial);
-      change(
-        primaryFinishChange(
-          i,
-          match ? match[2] : catalog.find((e) => e.kind === i.kind)!.color,
-        ),
-      );
-    } else if (key === "counter") change({ counter: "#f4eee3" });
-    else {
-      const overrides = { ...i.parts };
-      delete overrides[key];
-      change({ parts: overrides });
-    }
+    const material = top ? tops.find(([m]) => m === i.topMaterial) : undefined;
+    applyColor(material?.[2]);
   }
   return (
     <div className="part-editor">
-      {parts.length === 2 && (
+      {compact && (
         <div
-          className="material-list finish-pair"
+          className="material-list finish-options"
           role="group"
           aria-label="Parça seç"
         >
@@ -170,7 +149,7 @@ export function PartEditor({
           ))}
         </div>
       )}
-      {parts.length > 2 && (
+      {!compact && parts.length > 1 && (
         <>
           <div className="row part-title">
             <h3>Parça</h3>

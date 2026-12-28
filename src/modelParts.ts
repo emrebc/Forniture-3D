@@ -1,4 +1,4 @@
-import type { Item, Part } from "./types";
+import type { Item, Kind, Part } from "./types";
 
 export const walnut = "#946442",
   oak = "#c3986a",
@@ -8,6 +8,9 @@ export const walnut = "#946442",
 const steel = "#414241",
   graphite = "#282b2c",
   stone = "#e5d9c7";
+
+export const hasPairedPillows = (kind: Kind) =>
+  kind === "sofa" || kind === "sectional" || kind === "cornerRight";
 
 // Parts inheriting the main finish track it until the first explicit edit.
 // Keep the descriptors and the colors used in both renderers in one place.
@@ -22,14 +25,10 @@ export function modelParts(i: Item): Part[] {
     add("back", "Sırt minderi");
     add("arms", "Kolçaklar");
   };
-  const pillows = (...colors: string[]) =>
-    colors.forEach((color, k) =>
-      add(
-        "pillow" + (k + 1),
-        colors.length === 1 ? "Yastık" : "Yastık " + (k + 1),
-        color,
-      ),
-    );
+  const sidePillows = (left: string, right: string) => {
+    add("pillow1", "Sol yastık", left);
+    add("pillow2", "Sağ yastık", right);
+  };
   const handles = (color = brass) => add("handles", "Kulplar", color);
   const books = () => {
     add("books", "Kitap kapakları", "#586653");
@@ -47,9 +46,10 @@ export function modelParts(i: Item): Part[] {
     case "cornerRight":
     case "loveseat":
       fabric();
-      if (i.kind === "loveseat") pillows("#acae8a", "#b37854");
+      if (i.kind === "loveseat") sidePillows("#acae8a", "#b37854");
       else {
-        pillows("#acae8a", linen, "#b37854");
+        add("pillow1", "Kare yastıklar", "#acae8a");
+        add("pillow2", "Dikdörtgen yastık", "#b37854");
         add("throw", "Koltuk şalı", i.kind === "sofa" ? "#c3a489" : "#d7b999");
         add("trim", "Şal şeritleri", linen);
       }
@@ -59,7 +59,7 @@ export function modelParts(i: Item): Part[] {
     case "tuxSofa":
     case "moduleSofa":
       fabric();
-      pillows("#c78d66", linen);
+      sidePillows("#c78d66", linen);
       if (i.kind === "chester") {
         add("buttons", "Kapitoneler");
         add("studs", "Kabartma çiviler", brass);
@@ -69,7 +69,7 @@ export function modelParts(i: Item): Part[] {
     case "armchair":
       add("back", "Sırt minderi");
       add("arms", "Kolçaklar", oak);
-      pillows("#ead9bd");
+      add("pillow1", "Yastık", "#ead9bd");
       add("frame", "Ahşap iskelet", walnut);
       add("pins", "Bağlantı pimleri", brass);
       break;
@@ -82,7 +82,7 @@ export function modelParts(i: Item): Part[] {
         add("head", "Baş desteği");
         add("foot", "Ayak desteği");
         add("lever", "Ayar kolu", ink);
-      } else pillows("#e7d9bc");
+      } else add("pillow1", "Yastık", "#e7d9bc");
       if (i.kind === "wingChair") add("wings", "Kulaklar");
       legs(i.kind === "swivelChair" ? brass : walnut);
       break;
@@ -190,9 +190,8 @@ export function modelParts(i: Item): Part[] {
       add("soil", "Toprak", "#453629");
       break;
     case "lamp":
-      add("base", "Kaide", ink);
       add("stem", "Gövde", brass);
-      add("trim", "Şapka kenarı");
+      add("base", "Kaide", ink);
       break;
     case "rug":
       add("border", "Bordür");
@@ -261,7 +260,11 @@ export function modelParts(i: Item): Part[] {
 }
 export type ModelColors = Record<string, string>;
 export function modelColors(i: Item): ModelColors {
-  return Object.fromEntries(
+  const colors = Object.fromEntries(
     modelParts(i).map(({ key, color }) => [key, color]),
   );
+  // Older saves can still have a unique finish on the opposite square pillow.
+  if (hasPairedPillows(i.kind))
+    colors.pillow3 = i.parts?.pillow3 ?? colors.pillow1;
+  return colors;
 }

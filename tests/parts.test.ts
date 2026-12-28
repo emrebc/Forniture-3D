@@ -5,14 +5,14 @@ import { blankRoom, catalog, createItem, hasCounter } from "../src/catalog";
 import { makeModel } from "../src/models";
 import {
   editableFinishes,
-  primaryFinishChange,
+  finishChange,
   partsFor,
   renderParts,
 } from "../src/parts";
 import { diningKinds } from "../src/dining";
 import { parseProject } from "../src/validation";
 import { furniture } from "../src/planSymbols";
-import { modelParts } from "../src/modelParts";
+import { modelParts, modelColors } from "../src/modelParts";
 import { remove } from "../src/interior";
 import type { Item } from "../src/types";
 
@@ -78,7 +78,7 @@ it("synchronizes inherited upholstery and only overrides edited parts", () => {
   const p = Object.fromEntries(partsFor(i).map((p) => [p.key, p.color]));
   expect(p.pillow1).toBe("#fedcba");
   expect(p.pillow2).not.toBe(p.pillow1);
-  expect(p.pillow3).not.toBe(p.pillow1);
+  expect(p.pillow3).toBeUndefined();
   expect(p.seat).toBe(i.color);
   expect(p.back).toBe(i.color);
   expect(p.arms).toBe(i.color);
@@ -115,6 +115,10 @@ it.each(models.filter((i) => modelParts(i).some((p) => p.key === "pillow1")))(
     };
     furniture(g as unknown as CanvasRenderingContext2D, { ...i, parts }, 1);
     for (const color of Object.values(parts)) expect(fills).toContain(color);
+    if (["sofa", "sectional", "cornerRight"].includes(i.kind)) {
+      expect(fills.filter((c) => c === parts.pillow1)).toHaveLength(2);
+      expect(fills.filter((c) => c === parts.pillow2)).toHaveLength(1);
+    }
   },
 );
 
@@ -188,7 +192,7 @@ it.each(catalog.filter((entry) => hasCounter(entry.kind)))(
     expect(options[1].color).toBe(i.parts?.doors ?? i.color);
     const top = { ...i, counter: "#f1abab" };
     expect(top.parts).toEqual(i.parts);
-    const changed = { ...top, ...primaryFinishChange(top, "#abc123") };
+    const changed = { ...top, ...finishChange(top, options[1], "#abc123") };
     expect(changed.counter).toBe(top.counter);
     expect(changed.parts).toEqual({ handles: "#aa00cc" });
     expect(changed.color).toBe("#abc123");
@@ -217,4 +221,92 @@ it("keeps the desk sides clear and offers only tabletop and leg finishes", () =>
   });
   expect(overhang).toBeCloseTo(35, 1);
   remove(model);
+});
+
+it.each(["sofa", "sectional", "cornerRight"] as const)(
+  "%s links both square pillows without losing a legacy color before the first edit",
+  (kind) => {
+    const old = createItem(kind, 0, 0, {
+      parts: {
+        pillow1: "#112233",
+        pillow2: "#223344",
+        pillow3: "#334455",
+        back: "#556677",
+      },
+    });
+    const pillows = editableFinishes(old).filter((p) =>
+      p.key.startsWith("pillow"),
+    );
+    expect(pillows.map((p) => p.label)).toEqual([
+      "Kare yastıklar",
+      "Dikdörtgen yastık",
+    ]);
+    const rect = { ...old, ...finishChange(old, pillows[1], "#ba6010") };
+    expect(modelColors(rect)).toMatchObject({
+      pillow1: "#112233",
+      pillow2: "#ba6010",
+      pillow3: "#334455",
+    });
+    const pair = { ...rect, ...finishChange(rect, pillows[0], "#112233") };
+    expect(pair.parts).toEqual({
+      pillow1: "#112233",
+      pillow2: "#ba6010",
+      back: "#556677",
+    });
+    expect(modelColors(pair).pillow3).toBe("#112233");
+    expect(colorBuffer(pair).equals(colorBuffer(rect))).toBe(false);
+    expect(
+      colorBuffer(pair).equals(
+        colorBuffer({ ...pair, parts: { ...pair.parts, pillow3: "#112233" } }),
+      ),
+    ).toBe(true);
+    const reset = { ...rect, ...finishChange(rect, pillows[0]) };
+    expect(reset.parts).toEqual({ pillow2: "#ba6010", back: "#556677" });
+    expect(modelColors(reset).pillow3).toBe(modelColors(reset).pillow1);
+    expect(old.parts?.pillow3).toBe("#334455");
+  },
+);
+it.each(["loveseat", "chester", "moduleSofa", "tuxSofa"] as const)(
+  "%s keeps two independently editable side pillows",
+  (kind) => {
+    const i = createItem(kind);
+    const options = editableFinishes(i).filter((p) =>
+      p.key.startsWith("pillow"),
+    );
+    expect(options.map((p) => p.label)).toEqual(["Sol yastık", "Sağ yastık"]);
+    const left = { ...i, ...finishChange(i, options[0], "#113355") };
+    expect(modelColors(left).pillow2).toBe(options[1].color);
+    expect(modelColors(left).pillow3).toBeUndefined();
+  },
+);
+it.each(["lamp", "arcLamp"] as const)(
+  "%s offers shade, body and base only",
+  (kind) => {
+    expect(editableFinishes(createItem(kind)).map((p) => p.label)).toEqual([
+      "Şapka",
+      "Gövde",
+      "Kaide",
+    ]);
+  },
+);
+it("links an old lamp's trim to the shade on a recolor or reset and leaves its body untouched", () => {
+  const old = createItem("lamp", 0, 0, {
+    parts: { stem: "#605040", trim: "#103050", base: "#557799" },
+  });
+  const [shade, body] = editableFinishes(old);
+  const untouched = { ...old, ...finishChange(old, body, "#224466") };
+  expect(untouched.parts?.trim).toBe("#103050");
+  for (const color of ["#ffeedd", old.color, undefined]) {
+    const updated = { ...old, ...finishChange(old, shade, color) };
+    expect(updated.parts).toEqual({ stem: "#605040", base: "#557799" });
+    expect(
+      colorBuffer(updated).equals(
+        colorBuffer({
+          ...updated,
+          parts: { ...updated.parts, trim: updated.color },
+        }),
+      ),
+    ).toBe(true);
+  }
+  expect(old.parts?.trim).toBe("#103050");
 });

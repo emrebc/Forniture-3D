@@ -1,7 +1,7 @@
-import { hasCounter } from "./catalog";
+import { catalog, hasCounter } from "./catalog";
 import type { Item, Kind, Part } from "./types";
 import { isDining, diningParts } from "./dining";
-import { modelParts } from "./modelParts";
+import { hasPairedPillows, modelParts } from "./modelParts";
 import { extraParts } from "./models/extras";
 
 // Renderers still resolve all finishes, including incidental props customized
@@ -76,7 +76,7 @@ const primaryLabels: Partial<Record<Kind, string>> = {
   nesting: "Yüksek sehpa",
   plant: "Saksı",
   ficus: "Yapraklar",
-  lamp: "Başlık",
+  lamp: "Şapka",
   arcLamp: "Gövde",
   curtain: "Sol kanat",
   window: "Sol kanat",
@@ -97,16 +97,40 @@ export function editableFinishes(i: Item): Part[] {
       { ...main, color: i.parts?.doors ?? i.color },
     ];
   }
-  return [main, ...partsFor(i)];
+  const parts = partsFor(i);
+  if (i.kind === "arcLamp") {
+    const [shade, base] = parts;
+    return [shade, main, base];
+  }
+  return [main, ...parts];
 }
 
-// Keep legacy customizations intact until the cabinet finish itself is edited.
-// Fronts and plinths then inherit the new body color in one undoable change.
-export function primaryFinishChange(i: Item, color: string): Partial<Item> {
-  if (!hasCounter(i.kind) || (!i.parts?.doors && !i.parts?.base))
-    return { color };
-  const parts = { ...i.parts };
-  delete parts.doors;
-  delete parts.base;
-  return { color, parts };
+function linkedOverrides(kind: Kind, key: string): string[] {
+  if (key === "main" && hasCounter(kind)) return ["doors", "base"];
+  if (key === "main" && kind === "lamp") return ["trim"];
+  if (key === "pillow1" && hasPairedPillows(kind)) return ["pillow3"];
+  return [];
+}
+
+// Collapse old individual overrides only when their shared finish is edited.
+// Reset and recolor both go through this path so undo restores the whole group.
+export function finishChange(
+  i: Item,
+  part: Part,
+  color?: string,
+): Partial<Item> | undefined {
+  const { key } = part;
+  const overrides = { ...i.parts };
+  const linked = linkedOverrides(i.kind, key);
+  const merge = linked.some((k) => overrides[k] !== undefined);
+  if (color === part.color && !merge) return;
+  for (const k of linked) delete overrides[k];
+  if (key === "main") {
+    color ??= catalog.find((e) => e.kind === i.kind)!.color;
+    return merge ? { color, parts: overrides } : { color };
+  }
+  if (key === "counter") return { counter: color ?? "#f4eee3" };
+  if (color === undefined) delete overrides[key];
+  else overrides[key] = color;
+  return { parts: overrides };
 }

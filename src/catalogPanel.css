@@ -368,16 +368,18 @@ button.family-tile:hover:not(:disabled) {
   margin-top: 2px;
 }
 
-.finish-pair {
+.finish-options {
+  display: flex;
   margin-top: 14px;
 }
-.finish-pair button {
+.finish-options button {
+  flex: 1;
   min-height: 40px;
   padding-inline: 8px;
   line-height: 1.2;
   text-align: left;
 }
-.finish-pair i {
+.finish-options i {
   flex: none;
   width: 16px;
   height: 16px;

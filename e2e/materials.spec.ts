@@ -199,3 +199,51 @@ test("countertop and cabinet buttons recolor the two surfaces independently and 
   await btn(p, "Geri al (⌘Z)").click();
   expect((await data(p)).rooms[0].items[0]).toEqual(sink);
 });
+
+test("the three-seat sofa shows two pillow groups and resets the paired pillows in one step", async ({
+  page: p,
+}) => {
+  await blank(p);
+  await btn(p, "Kanepe").click();
+  await p.locator(".product").filter({ hasText: "Üçlü kanepe" }).click();
+  await btn(p, "Renk ve doku").click();
+  const parts = p.getByLabel("Parça seç");
+  await expect(
+    parts.locator("option").filter({ hasText: /yastık/i }),
+  ).toHaveText(["Kare yastıklar", "Dikdörtgen yastık"]);
+  await parts.selectOption({ label: "Kare yastıklar" });
+  await btn(p, "Petrol").click();
+  await parts.selectOption({ label: "Dikdörtgen yastık" });
+  await btn(p, "Safran").click();
+  await btn(p, "Yerleştir").click();
+  const sofa = (await data(p)).rooms[0].items[0];
+  expect(sofa.parts).toEqual({ pillow1: "#365c5d", pillow2: "#ca9246" });
+  await parts.selectOption("pillow1");
+  await btn(p, "Rengi sıfırla").click();
+  expect((await data(p)).rooms[0].items[0].parts).toEqual({
+    pillow2: "#ca9246",
+  });
+  await btn(p, "Geri al (⌘Z)").click();
+  expect((await data(p)).rooms[0].items[0]).toEqual(sofa);
+});
+test("a floor lamp shows three direct finish buttons with no separate trim", async ({
+  page: p,
+}) => {
+  await blank(p);
+  await btn(p, "Aydınlatma").click();
+  await p.locator(".product").first().click();
+  await btn(p, "Renk ve doku").click();
+  const buttons = p
+    .getByRole("group", { name: "Parça seç" })
+    .getByRole("button");
+  await expect(buttons).toHaveText(["Şapka", "Gövde", "Kaide"]);
+  await btn(p, "Şapka").click();
+  await btn(p, "Petrol").click();
+  await btn(p, "Kaide").click();
+  await btn(p, "Ceviz").click();
+  await btn(p, "Yerleştir").click();
+  const lamp = (await data(p)).rooms[0].items[0];
+  expect(lamp.kind).toBe("lamp");
+  expect(lamp.color).toBe("#365c5d");
+  expect(lamp.parts).toEqual({ base: "#764728" });
+});

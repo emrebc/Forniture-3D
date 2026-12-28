@@ -41,6 +41,8 @@ Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL
 **Mobilya** panelinde 17 ürün ailesi bulunur. Arama, yapısal elemanlarla birlikte 64 farklı ürünü tarar. Ürün önizlemesini sürükleyerek şekli inceleyebilirsiniz. **Renk ve doku** sekmesinde bir parça seçip renk örneklerinden, renk seçiciden veya HEX koduyla rengini belirleyin.
 
 - **Yemek masası** altında kare, dikdörtgen, yumurta, oval, yuvarlatılmış ve yuvarlak takımlar var. Masa ile dört veya altı sandalye aynı öğe olarak ölçeklenir, döner ve taşınır. Tabla malzemelerinde meşe, ceviz, porselen ve traverten, ayaklarda meşe, ceviz ve metal seçilebilir.
+- **Üçlü kanepe ve L koltuk** modellerinde iki kare yastığın rengini birlikte, dikdörtgen yastığın rengini ayrı seçin. İki yastıklı kanepelerde sol ve sağ yastığı ayrı renklendirebilirsiniz.
+- **Lambader** modellerinde şapka, gövde ve kaideyi ayrı renklendirebilirsiniz. Şapka kenarı, şapka rengini izler.
 - **Bilgisayarlı masa** üzerinde monitör, klavye ve fare bulunur. **Masa tablası** ve **Ayaklar** için ayrı renkler seçebilirsiniz.
 - **Mutfak tezgâhı ve ada** için **Tezgâh üstü** ve **Dolaplar** renklerini ayrı ayrı seçebilirsiniz. Dolap rengini değiştirdiğinizde gövde ve kapaklar birlikte güncellenir. Kapak sayısını **Ölçü ve konum** bölümünden ayarlayabilirsiniz.
 - **Ölçü ve konum** altında yuvarlak ürünlerde yarıçap veya çap girin. Örneğin 55 cm yarıçap, 110 cm çapa karşılık gelir. Masa için girilen ölçü tablaya aittir. Panel ayrıca sandalyeler dahil toplam genişliği gösterir. Önceki sürümde elips yapılmış modellerin genişlik ve derinliği korunur.

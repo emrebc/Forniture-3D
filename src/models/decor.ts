@@ -188,7 +188,7 @@ export function lamp(b: Builder, item: Item) {
       [0, y - 0.45, 0],
       [0, y + 0.45, 0],
       r,
-      tint(p.trim, 0.72),
+      tint(item.parts?.trim ?? color, 0.72),
       "weave",
       r,
       48,
