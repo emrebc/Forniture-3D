@@ -67,8 +67,8 @@ test("Plan dışındaki mobilya yeniden açılır, projede tek kopya kalır ve �
   await button(p, "Vazgeç").click();
   expect(await read(p)).toEqual(parked);
   await p.locator("input[type=file]").setInputFiles(file);
-  await expect(button(p, "Eşyalar")).toBeVisible();
-  await button(p, "Eşyalar").click();
+  await expect(button(p, "Eşya listesi")).toBeVisible();
+  await button(p, "Eşya listesi").click();
   await expect(p.locator(".other-panel")).toContainText("Plan dışında · 1");
   await p.locator(".other-panel .room-row").click();
   await button(p, "Odaya al").click();
@@ -195,7 +195,7 @@ test("Katalogdan doğrudan plan dışına bırakılır ve Tüm ev görünümünd
     .locator(".room-choice .popup button")
     .filter({ hasText: "Tüm ev" })
     .click();
-  await button(p, "Eşyalar").click();
+  await button(p, "Eşya listesi").click();
   await p.locator(".other-panel .room-row").click();
   await p
     .getByRole("combobox", { name: "Odaya al" })

@@ -87,7 +87,7 @@ const nav: [Panel, LucideIcon][] = [
   ["Odalar", House],
   ["Mobilya", Armchair],
   ["Yapı", DoorOpen],
-  ["Eşyalar", Layers3],
+  ["Eşya listesi", Layers3],
   ["Yüzeyler", SwatchBook],
 ];
 const small = () => matchMedia("(max-width: 820px)").matches;
@@ -180,7 +180,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
   );
   const waiting = outside.items.find((i) => i.id === sel);
   const item = waiting ?? room.items.find((i) => i.id === sel);
-  const linked = tab === "Eşyalar" ? sharedDoors(room, p.rooms) : [];
+  const linked = tab === "Eşya listesi" ? sharedDoors(room, p.rooms) : [];
   const target =
     draft || (item ? { r: waiting ? outside : room, i: item } : undefined);
   const live =
@@ -522,6 +522,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
   useEffect(() => {
     function hot(e: KeyboardEvent) {
       if (
+        e.defaultPrevented ||
         modal ||
         edit ||
         /INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName)
@@ -1180,7 +1181,9 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
               Yerleştir’i seçin. Fareyle kartı doğrudan odaya
               sürükleyebilirsiniz. Telefonda karta dokunup “Planda taşı”yı
               seçin. Eşyayı sürükleyin ve onay işaretine dokunun. Seçili eşyanın
-              kenarından tek ölçüyü, köşesinden iki ölçüyü değiştirin. Kırmızı
+              kenarından tek ölçüyü, köşedeki kareden iki ölçüyü değiştirin.
+              Döndürmek için fareyi karenin hemen dışına götürüp kavisli ok
+              göründüğünde sürükleyin. Shift ile 15° adımlarla döndürün. Kırmızı
               taban bir çakışmayı veya taşmayı gösterir. Tekrar sürükleyip
               yeşile döndüğünde onaylayın. Halı üstüne mobilya koyabilirsiniz.
               Mıknatıs açıkken yakın kenarlar ve uçlar 1 mm aralıkla hizalanır.

@@ -81,7 +81,7 @@ test("Katıya temas eden veya sınırı aşan kanepe kaydedilmez", async ({
   await p.goto("/");
   await sample(p);
   const before = await active(p);
-  await btn(p, "Eşyalar").click();
+  await btn(p, "Eşya listesi").click();
   await p.locator(".room-row").filter({ hasText: "Üçlü kanepe" }).click();
   await enter(p, "Merkez Y", "165");
   await expect(btn(p, "Uygula")).toBeDisabled();
@@ -186,7 +186,7 @@ test("Dolu bir odaya çift dokunulduğunda odanın içine girilir", async ({
   }
 });
 
-test("Yüzeyler masaüstünde Eşyalar'ın altında, telefonda hemen sağında yer alır", async ({
+test("Yüzeyler masaüstünde Eşya listesi düğmesinin altında, telefonda hemen sağında yer alır", async ({
   page: p,
 }) => {
   await p.goto("/?plan=110&view=2d");
@@ -195,20 +195,25 @@ test("Yüzeyler masaüstünde Eşyalar'ın altında, telefonda hemen sağında y
     "Odalar",
     "Mobilya",
     "Yapı",
-    "Eşyalar",
+    "Eşya listesi",
     "Yüzeyler",
     "Yardım",
   ]);
-  for (const width of [1366, 320]) {
+  for (const width of [1366, 1150, 830, 390, 320]) {
     await p.setViewportSize({ width, height: width === 320 ? 640 : 850 });
-    const items = await btn(p, "Eşyalar").boundingBox();
+    const items = await btn(p, "Eşya listesi").boundingBox();
     const surfaces = await btn(p, "Yüzeyler").boundingBox();
-    if (width === 320) expect(surfaces!.x).toBeGreaterThan(items!.x);
+    if (width <= 820) expect(surfaces!.x).toBeGreaterThan(items!.x);
     else expect(surfaces!.y).toBeGreaterThan(items!.y);
-    await btn(p, "Eşyalar").click();
+    await btn(p, "Eşya listesi").click();
     await expect(
       p.getByRole("heading", { name: "Eşya listesi" }),
     ).toBeVisible();
+    const button = btn(p, "Eşya listesi");
+    const label = await button.locator("span").boundingBox();
+    expect(label!.width).toBeLessThanOrEqual(
+      (await button.boundingBox())!.width,
+    );
     await btn(p, "Yüzeyler").click();
     await expect(p.getByLabel("Yüzeylerin uygulanacağı alan")).toHaveValue("");
   }

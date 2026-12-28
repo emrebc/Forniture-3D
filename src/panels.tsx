@@ -34,12 +34,12 @@ import { area, bounds, isWall, doorWarning } from "./geometry";
 import { world } from "./interior";
 import { isOutside } from "./outside";
 import type { Target } from "./Workspace";
-export type Panel = "Odalar" | "Mobilya" | "Yapı" | "Eşyalar" | "Yüzeyler";
+export type Panel = "Odalar" | "Mobilya" | "Yapı" | "Eşya listesi" | "Yüzeyler";
 export const titles = {
   Odalar: "Odalar",
   Mobilya: "Mobilyalar",
   Yapı: "Yapı elemanları",
-  Eşyalar: "Eşya listesi",
+  "Eşya listesi": "Eşya listesi",
   Yüzeyler: "Yüzeyler",
 };
 import { photo } from "./assets";

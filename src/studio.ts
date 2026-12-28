@@ -1,7 +1,7 @@
 import { sizeLabel, isCircular, dimensions } from "./measurements";
 import type { SnapGuide } from "./furnitureSnap";
 import type { ResizeHandle } from "./furnitureResize";
-import { drawGrips, gripAt, type Grip } from "./resizeHandles";
+import { drawGrips, gripAt, rotationHintAt, type Grip } from "./resizeHandles";
 import { isDining } from "./dining";
 import { drawDining } from "./diningSymbol";
 import { drawExtra } from "./extraSymbols";
@@ -44,6 +44,7 @@ export type Frame = {
   positioning?: boolean;
   handles?: boolean;
   resizing?: { start: Item; handle: ResizeHandle };
+  turning?: Point;
   guide?: SnapGuide;
   radius?: boolean;
   bad?: string;
@@ -129,15 +130,18 @@ export class Studio {
     );
     return this.ray;
   }
-  floor(p: Point): Point {
+  floor(p: Point, height = 0): Point {
     const v = this.getRay(p).ray.intersectPlane(
-      new T.Plane(new T.Vector3(0, 1, 0), 0),
+      new T.Plane(new T.Vector3(0, 1, 0), -height),
       new T.Vector3(),
     )!;
     return { x: v.x, y: v.z };
   }
   handleAt(p: Point, touch = false) {
     return gripAt(this.grips, p, touch);
+  }
+  rotationHint(p: Point) {
+    return rotationHintAt(this.grips, p);
   }
   hit(p: Point) {
     const { rooms, plan, positioning, selected, outside } = this.frame,
@@ -737,10 +741,22 @@ export class Studio {
         }
         g.restore();
       }
+      const turning = this.frame.turning;
       if (this.frame.positioning) {
-        const center = this.project(add(i, r), i.base + 0.5);
+        const center = this.project(add(i, r), i.base + (turning ? i.h : 0.5));
+        if (turning) {
+          g.save();
+          g.strokeStyle = "#ffffffcd";
+          g.lineWidth = 3.5;
+          line(g, center, turning);
+          g.strokeStyle = color;
+          g.lineWidth = 1.75;
+          g.setLineDash([4, 4]);
+          line(g, center, turning);
+          g.restore();
+        }
         g.beginPath();
-        g.arc(center.x, center.y, 4, 0, Math.PI * 2);
+        g.arc(center.x, center.y, turning ? 5 : 4, 0, Math.PI * 2);
         g.fillStyle = color;
         g.fill();
         g.strokeStyle = "white";
@@ -748,7 +764,7 @@ export class Studio {
         g.stroke();
       }
       const box = bounds(raised ? [...pts, ...upper] : pts);
-      if (isCircular(i)) {
+      if (isCircular(i) && !turning) {
         const size = dimensions(i, i.kind === "roundDining");
         const h = i.base + (i.kind === "plant" ? 0 : size.h);
         const a = this.project(add(i, r), h);
@@ -784,11 +800,9 @@ export class Studio {
           }
         }
       }
-      const text = sizeLabel(
-        i,
-        raised || i.kind === "roundDining",
-        this.frame.radius,
-      );
+      const text = turning
+        ? fmt(i.angle, 1) + "°"
+        : sizeLabel(i, raised || i.kind === "roundDining", this.frame.radius);
       const pad = Math.min(this.w / 2, Math.max(64, 4 * text.length + 12));
       const x = Math.max(pad, Math.min(this.w - pad, box.minX + box.w / 2));
       const layers = this.frame.outside
@@ -824,7 +838,16 @@ export class Studio {
         box.minY - offset,
         box.maxY + offset + 28,
         box.minY - offset - 28,
-      ].filter((y) => y > 76 && y < bottom);
+      ].filter(
+        (y) =>
+          y > 76 &&
+          y < bottom &&
+          !(
+            turning &&
+            Math.abs(turning.x - x) < 48 &&
+            Math.abs(turning.y - y) < 30
+          ),
+      );
       const clear = (y: number) =>
         !this.occupied.some(
           (p) => Math.abs(x - p.x) < pad + 46 && Math.abs(y - p.y) < 38,

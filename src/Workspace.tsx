@@ -27,6 +27,12 @@ import {
 import type { Room, Item, Point, Kind } from "./types";
 import { snapFurniture, type SnapGuide } from "./furnitureSnap";
 import { resizeFurniture, type ResizeHandle } from "./furnitureResize";
+import {
+  alignRotation,
+  rotatedAngle,
+  turnArrow,
+  turnCursor,
+} from "./furnitureRotation";
 import { Studio, home } from "./studio";
 import { inside, snapToWall, roomError, bounds } from "./geometry";
 import { world } from "./interior";
@@ -39,8 +45,11 @@ export interface Target {
   i: Item;
 }
 export type Draft = Target & { dropped?: boolean };
-export type MoveIntent = "edit" | "drag" | "external" | "confirm";
-type Proposal = Target & { resize?: { handle: ResizeHandle; slide: Point } };
+export type MoveIntent = "edit" | "drag" | "rotate" | "external" | "confirm";
+type Proposal = Target & {
+  resize?: { handle: ResizeHandle; slide: Point };
+  turn?: { angle: number; pointer: Point };
+};
 interface Props {
   outside: Room;
   tray: Tray;
@@ -78,6 +87,7 @@ type Gesture = {
   origin: Point;
   moved?: boolean;
   handle?: ResizeHandle;
+  turn?: { pivot: Point; from: Point; angle: number };
   pinch?: number;
 };
 const limit = (v: number, lo: number, hi: number) =>
@@ -133,9 +143,11 @@ export function Workspace({
 }: Props) {
   const root = useRef<HTMLDivElement>(null),
     base = useRef<HTMLCanvasElement>(null),
+    turnHint = useRef<HTMLSpanElement>(null),
     over = useRef<HTMLCanvasElement>(null);
   const studio = useRef<Studio | null>(null),
     drag = useRef<Gesture | null>(null),
+    lastHover = useRef<Point | undefined>(undefined),
     touches = useRef(new Map<number, Point>()),
     space = useRef(false);
   const tapped = useRef<{ id: string; time: number }>({ id: "", time: 0 });
@@ -149,14 +161,20 @@ export function Workspace({
     [support, supported] = useState(true);
   const [snapping, setSnapping] = useState(true);
   const [bypass, setBypass] = useState(false);
+  const [stepped, setStepped] = useState(false);
   const [rawPreview, previewAt] = useState<Proposal>(),
     [moving, moveTo] = useState<Room>();
   const [dragKind, setKind] = useState<Item>();
   function align(
     target: Proposal,
     alt = false,
+    shift = false,
   ): Target & { guide?: SnapGuide } {
-    const { i, r, resize } = target;
+    const { i, r, resize, turn } = target;
+    if (turn) {
+      const angle = alignRotation(turn.angle, snapping && !alt, shift);
+      return { r, i: { ...i, angle } };
+    }
     const scale = studio.current!.scale;
     if (resize)
       return {
@@ -176,8 +194,8 @@ export function Workspace({
     return hit ? { r: target.r, ...hit } : target;
   }
   const preview = useMemo(
-    () => rawPreview && align(rawPreview, bypass),
-    [rawPreview, bypass, snapping, rooms],
+    () => rawPreview && align(rawPreview, bypass, stepped),
+    [rawPreview, bypass, stepped, snapping, rooms],
   );
   const guide = preview?.guide;
   useLayoutEffect(() => {
@@ -219,8 +237,10 @@ export function Workspace({
     const dock = root.current?.querySelector<HTMLElement>("[data-dock]");
     if (dock) delete dock.dataset.over;
     drag.current = null;
+    lastHover.current = undefined;
     const el = over.current;
     if (el) el.style.cursor = "";
+    if (turnHint.current) turnHint.current.hidden = true;
     for (const id of touches.current.keys())
       if (el?.hasPointerCapture(id)) el.releasePointerCapture(id);
     touches.current.clear();
@@ -235,11 +255,15 @@ export function Workspace({
       changePlan(true);
     }
 
-    const ro = new ResizeObserver(() => scene.resize());
+    const ro = new ResizeObserver(() => {
+      scene.resize();
+      if (lastHover.current) hover(lastHover.current);
+    });
     ro.observe(root.current!);
     scene.resize();
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (drag.current?.turn) return;
       const pt = local(e);
       view((old) => {
         const zoom = limit(old.zoom * Math.exp(-e.deltaY * 0.00165), 0.22, 6),
@@ -261,8 +285,18 @@ export function Workspace({
     };
     el.addEventListener("touchstart", cancelSyntheticClick, { passive: false });
     const key = (e: KeyboardEvent) => {
+      if (e.type === "keydown" && drag.current?.turn) {
+        // Do not let a shortcut edit or delete the original item while
+        // the pointer is held, even before reaching the drag threshold.
+        if (e.key !== "Shift" && e.key !== "Alt") e.preventDefault();
+        if (e.key === "Escape") {
+          endGesture();
+          return;
+        }
+      }
       if (
         e.key.toLowerCase() === "f" &&
+        !drag.current &&
         !e.metaKey &&
         !e.ctrlKey &&
         e.type === "keydown" &&
@@ -273,8 +307,12 @@ export function Workspace({
           firstView(scene.frame.rooms[0], scene.frame.all, scene.frame.plan),
         );
       if (e.key === "Alt") setBypass(e.type === "keydown");
-      if (e.code === "Space") space.current = e.type === "keydown";
-      if (e.key === "Escape") {
+      if (e.key === "Shift") setStepped(e.type === "keydown");
+      if (e.code === "Space") {
+        space.current = e.type === "keydown";
+        if (lastHover.current) hover(lastHover.current);
+      }
+      if (e.key === "Escape" && e.type === "keydown") {
         expand(false);
         setRuler([]);
         endGesture();
@@ -283,6 +321,7 @@ export function Workspace({
     const blur = () => {
       space.current = false;
       setBypass(false);
+      setStepped(false);
       endGesture();
     };
     window.addEventListener("blur", blur);
@@ -333,6 +372,7 @@ export function Workspace({
         selected: undefined,
         handles: false,
         resizing: undefined,
+        turning: undefined,
         guide: undefined,
         bad: undefined,
         fixed: undefined,
@@ -352,6 +392,7 @@ export function Workspace({
       all,
       selected: active?.i.id ?? sel,
       handles: tool === "select" && !invalid && !preview,
+      turning: rawPreview?.turn?.pointer,
       resizing: rawPreview?.resize && {
         start: rawPreview.i,
         handle: rawPreview.resize.handle,
@@ -366,6 +407,8 @@ export function Workspace({
       cut: cut && all && rooms.length > 1 && walls,
       ruler,
     });
+    // A keyboard command can change the selection under a stationary pointer.
+    if (lastHover.current) hover(lastHover.current);
   }, [
     v,
     room,
@@ -429,14 +472,57 @@ export function Workspace({
       r,
     );
   }
+  function turnItem(
+    s: Studio,
+    i: Item,
+    r: Room,
+    turn: NonNullable<Gesture["turn"]>,
+    pt: Point,
+  ): Proposal {
+    const delta = diff(pt, turn.pivot);
+    // Ignore the unstable bearing directly over the pivot. The pointer
+    // and the projected centre are on the same plane, even in a tilted view.
+    if (length(delta) > 4) {
+      const world = s.floor(pt, i.base + i.h);
+      turn.angle = rotatedAngle(
+        i.angle,
+        turn.from,
+        diff(world, { x: r.x + i.x, y: r.y + i.y }),
+      );
+    }
+    return { r, i, turn: { angle: turn.angle, pointer: pt } };
+  }
+  function hover(pt?: Point) {
+    lastHover.current = pt;
+    if (space.current) pt = undefined;
+    const scene = studio.current!,
+      canvas = over.current!,
+      hint = turnHint.current!;
+    const grip = pt && scene.handleAt(pt);
+    canvas.style.cursor = grip?.cursor ?? "";
+    const turning = grip && !grip.handle;
+    const near = pt && !turning && scene.rotationHint(pt);
+    hint.hidden = true;
+    if (turning || near) {
+      hint.hidden = false;
+      hint.className = turning ? "turn-tip" : "turn-hint";
+      hint.style.backgroundImage = near ? near.arrow : "";
+      const x = near ? near.point.x : limit(pt!.x, 40, scene.w - 40);
+      const y = near ? near.point.y : pt!.y + (pt!.y > scene.h - 52 ? -34 : 34);
+      hint.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    }
+  }
   function down(e: PointerEvent<HTMLCanvasElement>) {
     const s = studio.current!,
       pt = local(e),
       ground = s.floor(pt);
     if (touches.current.has(e.pointerId)) endGesture();
+    lastHover.current = undefined;
+    turnHint.current!.hidden = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     touches.current.set(e.pointerId, pt);
     if (touches.current.size >= 2) {
+      e.currentTarget.style.cursor = "";
       const [a, b] = touches.current.values();
       drag.current = {
         mode: "pan",
@@ -454,6 +540,7 @@ export function Workspace({
         ? s.handleAt(pt, e.pointerType === "touch")
         : undefined;
     const hit = grip ?? s.hit(pt);
+    e.currentTarget.style.cursor = grip?.cursor ?? "";
     const gi: Gesture = {
       mode: tool,
       start: pt,
@@ -478,6 +565,18 @@ export function Workspace({
         gi.mode = "wait";
       else gi.mode = "item";
     }
+    if (gi.mode === "item" && grip && !grip.handle) {
+      const { item, room } = grip;
+      const center = { x: item.x + room.x, y: item.y + room.y };
+      const height = item.base + item.h;
+      gi.turn = {
+        pivot: s.project(center, height),
+        from: diff(s.floor(pt, height), center),
+        angle: item.angle,
+      };
+      setStepped(e.shiftKey);
+      setBypass(e.altKey);
+    }
     drag.current = gi;
   }
   function motion(e: PointerEvent<HTMLCanvasElement>) {
@@ -486,10 +585,7 @@ export function Workspace({
       pt = local(e);
     if (!d || !touches.current.has(e.pointerId)) {
       if (!d && e.pointerType !== "touch") {
-        e.currentTarget.style.cursor =
-          !space.current && tool === "select"
-            ? (s.handleAt(pt)?.cursor ?? "")
-            : "";
+        hover(tool === "select" ? pt : undefined);
       }
       return;
     }
@@ -523,10 +619,16 @@ export function Workspace({
         elev: limit(d.v.elev + delta.y * 0.35, 9, 90),
       });
     else if (d.mode === "item" && d.i && d.r) {
+      if (d.turn)
+        e.currentTarget.style.cursor = turnCursor(
+          turnArrow(diff(pt, d.turn.pivot)),
+        );
       previewAt(
-        !d.handle && dockAt(e)
-          ? undefined
-          : draggedItem(d.i, d.r, slide, d.handle),
+        d.turn
+          ? turnItem(s, d.i, d.r, d.turn, pt)
+          : !d.handle && dockAt(e)
+            ? undefined
+            : draggedItem(d.i, d.r, slide, d.handle),
       );
     } else if (d.mode === "rooms" && d.r) {
       const original = d.r,
@@ -551,7 +653,7 @@ export function Workspace({
     if (!touches.current.has(e.pointerId)) return;
     const d = drag.current,
       s = studio.current!;
-    const overDock = d?.mode === "item" && !d.handle && dockAt(e);
+    const overDock = d?.mode === "item" && !d.handle && !d.turn && dockAt(e);
     endGesture();
     if (!d || d.pinch || e.type !== "pointerup" || e.button !== 0) return;
     const pt = local(e);
@@ -563,16 +665,20 @@ export function Workspace({
         }
         // Release can precede React rendering the final pointermove.
         const target = align(
-          draggedItem(d.i, d.r, diff(s.floor(pt), d.origin), d.handle),
+          d.turn
+            ? turnItem(s, d.i, d.r, d.turn, pt)
+            : draggedItem(d.i, d.r, diff(s.floor(pt), d.origin), d.handle),
           e.altKey,
+          e.shiftKey,
         );
-        move(target.r, target.i, "drag");
+        if (d.turn && target.i.angle === d.i.angle) return;
+        move(target.r, target.i, d.turn ? "rotate" : "drag");
       } else if (d.mode === "rooms" && moving) {
         if (msg) fail(msg);
         else moveRoom(moving);
       }
     } else if (d.mode === "item" || d.mode === "wait") {
-      if (d.handle) return;
+      if (d.handle || d.turn) return;
       if (draft && d.i?.id === draft.i.id) reopen();
       else if (
         all &&
@@ -673,6 +779,9 @@ export function Workspace({
         aria-label={plan ? "2B kat planı" : "3B oda görünümü"}
         onPointerDown={down}
         onPointerMove={motion}
+        onPointerLeave={() => {
+          if (!drag.current) hover();
+        }}
         onPointerUp={up}
         onPointerCancel={up}
         onLostPointerCapture={up}
@@ -690,6 +799,9 @@ export function Workspace({
           }
         }}
       />
+      <span ref={turnHint} hidden aria-hidden="true">
+        Döndür
+      </span>
       {children}
       <Staging
         {...tray}

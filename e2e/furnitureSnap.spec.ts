@@ -12,9 +12,9 @@ const read = (page: Page) =>
     ),
   );
 
-async function openPair(p: Page, plan = true) {
+async function openPair(p: Page, plan = true, close = false) {
   const room = blankRoom("Salon", 500, 400);
-  room.items = [110, 250].map((x) =>
+  room.items = [close ? 169 : 110, 250].map((x) =>
     createItem("cabinet", x, 200, { w: 80, d: 60 }),
   );
   await p.goto("/");
@@ -44,6 +44,133 @@ async function openPair(p: Page, plan = true) {
   });
   return { x, y, to };
 }
+
+for (const plan of [true, false]) {
+  test(
+    (plan ? "2B" : "Eğik 3B") +
+      " köşe dışından döndürme merkezi ve kamerayı korur, tek adımda geri alınır",
+    async ({ page: p }) => {
+      const { x, y, to } = await openPair(p, plan);
+      const original = await read(p);
+      const scene = p.getByTestId("scene");
+      const compass = p.locator(".compass svg");
+      const az = !plan && (await compass.getAttribute("style"));
+      await p.mouse.click(x, y);
+      const corner = to(40, -30),
+        start = to(52, -39),
+        end = to(39, 52);
+      await p.mouse.move(corner.x, corner.y);
+      await expect(scene).toHaveCSS("cursor", /-resize$/);
+      await expect(p.locator(".turn-hint")).toBeVisible();
+      await p.mouse.move(start.x, start.y);
+      await expect(scene).toHaveCSS("cursor", /svg\+xml/);
+      await expect(p.locator(".turn-tip")).toBeVisible();
+      await p.mouse.down();
+      await p.mouse.move(end.x, end.y, { steps: 5 });
+      await expect(p.getByLabel("Dönüş", { exact: true })).toHaveValue("90");
+      expect(await read(p)).toEqual(original);
+      await p.mouse.up();
+      await p.mouse.move(x + 120, y - 60);
+      await expect(p.locator(".turn-tip")).toBeHidden();
+      const rotated = await read(p);
+      expect(rotated.rooms[0].items[1]).toEqual({
+        ...original.rooms[0].items[1],
+        angle: 90,
+      });
+      if (az) await expect(compass).toHaveAttribute("style", az);
+      await button(p, "Geri al (⌘Z)").click();
+      expect(await read(p)).toEqual(original);
+    },
+  );
+}
+test("İmleç sabitken eşya silinirse dönüş ipucu kaybolur", async ({
+  page: p,
+}) => {
+  const { x, y, to } = await openPair(p);
+  await p.mouse.click(x, y);
+  const start = to(50, 40);
+  await p.mouse.move(start.x, start.y);
+  await expect(p.locator(".turn-tip")).toBeVisible();
+  await p.mouse.down();
+  await p.keyboard.press("Escape");
+  await p.mouse.up();
+  await expect(p.getByLabel("Dönüş", { exact: true })).toHaveValue("0");
+  await p.mouse.move(start.x + 1, start.y);
+  await expect(p.locator(".turn-tip")).toBeVisible();
+  await p.keyboard.press("Delete");
+  await expect(p.locator(".turn-tip")).toBeHidden();
+  await expect(p.getByTestId("scene")).not.toHaveCSS("cursor", /svg\+xml/);
+});
+test("Dört köşenin dışı döndürür, Shift anında hizalar, Esc ve kilit kaydı korur", async ({
+  page: p,
+}) => {
+  const { x, y, to } = await openPair(p);
+  const original = await read(p);
+  const scene = p.getByTestId("scene");
+  await p.mouse.click(x, y);
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1]) {
+      const pt = to(50 * sx, 40 * sy);
+      await p.mouse.move(pt.x, pt.y);
+      await expect(scene).toHaveCSS("cursor", /svg\+xml/);
+    }
+  await p.mouse.down();
+  const end = to(24, 60);
+  await p.mouse.move(end.x, end.y, { steps: 3 });
+  const angle = p.getByLabel("Dönüş", { exact: true });
+  const free = Number(await angle.inputValue());
+  expect(free).toBeGreaterThan(28);
+  expect(free).toBeLessThan(30);
+  await p.keyboard.down("Shift");
+  await expect(angle).toHaveValue("30");
+  await p.keyboard.up("Shift");
+  await expect(angle).toHaveValue(String(free));
+  await p.keyboard.press("Escape");
+  await p.mouse.up();
+  expect(await read(p)).toEqual(original);
+  await expect(angle).toHaveValue("0");
+  await button(p, "Kilitle").click();
+  const start = to(50, 40);
+  await p.mouse.move(start.x, start.y);
+  await expect(scene).not.toHaveCSS("cursor", /svg\+xml/);
+});
+test("Dönüşte çakışma kırmızı taslak kalır, ikinci dönüş düzeltir, merkez mıknatısa kaymaz", async ({
+  page: p,
+}) => {
+  const { x, y, to } = await openPair(p, true, true);
+  const original = await read(p);
+  await p.mouse.click(x, y);
+  const start = to(50, 40),
+    end = to(10, 59);
+  await p.mouse.move(start.x, start.y);
+  await p.mouse.down();
+  await p.mouse.move(end.x, end.y, { steps: 3 });
+  await p.mouse.up();
+  await expect(p.locator(".notice.warning")).toContainText("temas");
+  await expect(button(p, "Yerleşimi onayla")).toBeDisabled();
+  expect(await read(p)).toEqual(original);
+  const a =
+    (Number(await p.getByLabel("Dönüş", { exact: true }).inputValue()) *
+      Math.PI) /
+    180;
+  const again = to(
+    50 * Math.cos(a) - 40 * Math.sin(a),
+    50 * Math.sin(a) + 40 * Math.cos(a),
+  );
+  await p.mouse.move(again.x, again.y);
+  await expect(p.getByTestId("scene")).toHaveCSS("cursor", /svg\+xml/);
+  await p.mouse.down();
+  const clear = to(-40, 50);
+  await p.mouse.move(clear.x, clear.y, { steps: 4 });
+  await p.mouse.up();
+  await expect(button(p, "Yerleşimi onayla")).toBeEnabled();
+  expect(await read(p)).toEqual(original);
+  await button(p, "Yerleşimi onayla").click();
+  expect((await read(p)).rooms[0].items[1]).toEqual({
+    ...original.rooms[0].items[1],
+    angle: 90,
+  });
+});
 
 for (const plan of [true, false]) {
   test(

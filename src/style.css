@@ -558,6 +558,28 @@ aside {
 .workspace.measure canvas {
   cursor: crosshair;
 }
+.turn-hint,
+.turn-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.turn-hint {
+  width: 32px;
+  height: 32px;
+  font-size: 0;
+}
+.turn-tip {
+  color: white;
+  background: #242629;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 4px 10px;
+  box-shadow: var(--float);
+}
 .float {
   background: white;
   box-shadow: var(--float);
@@ -1102,6 +1124,9 @@ aside {
     padding: 0 18px;
     height: 64px;
   }
+  nav {
+    padding-inline: 4px;
+  }
   .rightbar .new {
     padding: 0 10px;
   }
@@ -1164,7 +1189,7 @@ aside {
     font-size: 12px;
   }
   nav {
-    padding: 12px 5px;
+    padding: 12px 2px;
   }
   nav button {
     font-size: 11px;

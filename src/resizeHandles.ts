@@ -1,6 +1,7 @@
 import { ellipseKind, isCircular } from "./measurements";
 import { isDining } from "./dining";
 import type { ResizeHandle } from "./furnitureResize";
+import { turnArrow, turnCursor } from "./furnitureRotation";
 import type { Item, Point, Room } from "./types";
 
 const corners: ResizeHandle[] = [
@@ -19,10 +20,17 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export type Grip = {
   item: Item;
   room: Room;
-  handle: ResizeHandle;
   point: Point;
   cursor: string;
   radius: number;
+} & (
+  | { handle: ResizeHandle }
+  | { handle?: undefined; corner: Point; arrow: string }
+);
+
+const unit = (x: number, y: number) => {
+  const len = Math.hypot(x, y) || 1;
+  return { x: x / len, y: y / len };
 };
 
 // Project grips on the top of the selection, using the same orthographic
@@ -119,17 +127,67 @@ export function drawGrips(
     g.stroke();
   }
   g.restore();
+  // Use the outward bisector of the two *projected* sides. For a long
+  // sofa or an oblique camera, the diagonal can be almost parallel to a
+  // side. Keep the rotation target outside both resize handles.
+  if (!active)
+    for (const handle of corners) {
+      const k = ellipse ? Math.SQRT1_2 : 1;
+      const edge = at((k * handle.x * item.w) / 2, (k * handle.y * item.d) / 2);
+      const a = at(handle.x, 0),
+        b = at(0, handle.y);
+      const u = unit(a.x - center.x, a.y - center.y);
+      const v = unit(b.x - center.x, b.y - center.y);
+      const outward = unit(u.x + v.x, u.y + v.y);
+      const gap = Math.max(0, 18 - distance(center, edge));
+      const corner = {
+        x: edge.x + gap * outward.x,
+        y: edge.y + gap * outward.y,
+      };
+      const point = {
+        x: corner.x + 16 * outward.x,
+        y: corner.y + 16 * outward.y,
+      };
+      const arrow = turnArrow(outward);
+      grips.push({
+        item,
+        room,
+        point,
+        corner,
+        arrow,
+        cursor: turnCursor(arrow),
+        radius: 12,
+      });
+    }
   return grips;
 }
 
 export function gripAt(grips: Grip[], p: Point, touch: boolean) {
   let best: Grip | undefined;
-  let closest = touch ? 18 : 9;
+  let closest = Infinity;
   for (const grip of grips) {
     const d = distance(p, grip.point);
-    if (d <= closest && d <= grip.radius) {
+    if (grip.handle) {
+      const r = touch ? 18 : grip.handle.x && grip.handle.y ? 7 : 9;
+      if (d > r) continue;
+    } else if (touch || best?.handle || distance(grip.corner, p) < 7) continue;
+    if (d < closest && d <= grip.radius) {
       closest = d;
       best = grip;
+    }
+  }
+  return best;
+}
+
+export function rotationHintAt(grips: Grip[], p: Point) {
+  let best;
+  let closest = 16;
+  for (const grip of grips) {
+    if (grip.handle) continue;
+    const d = distance(grip.corner, p);
+    if (d < closest) {
+      best = grip;
+      closest = d;
     }
   }
   return best;

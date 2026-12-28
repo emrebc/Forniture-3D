@@ -48,7 +48,7 @@ Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL
 - **Bilgisayarlı masa** üzerinde monitör, klavye ve fare bulunur. **Masa tablası** ve **Ayaklar** için ayrı renkler seçebilirsiniz.
 - **Mutfak tezgâhı ve ada** için **Tezgâh üstü** ve **Dolaplar** renklerini ayrı ayrı seçebilirsiniz. Dolap rengini değiştirdiğinizde gövde ve kapaklar birlikte güncellenir. Kapak sayısını **Ölçü ve konum** bölümünden ayarlayabilirsiniz.
 - **Ölçü ve konum** altında yuvarlak ürünlerde yarıçap veya çap girin. Örneğin 55 cm yarıçap, 110 cm çapa karşılık gelir. Masa için girilen ölçü tablaya aittir. Panel ayrıca sandalyeler dahil toplam genişliği gösterir. Önceki sürümde elips yapılmış modellerin genişlik ve derinliği korunur.
-- **Kenara al** ile mobilyayı 2B ve 3B görünümde planın yanında bekletebilirsiniz. İsterseniz eşyayı planı çevreleyen dikdörtgenin en az 2 cm dışına sürükleyin. Duvarı kısmen geçen eşya kırmızı kalır. Plan dışındaki eşyalar oda değiştirdiğinizde de görünür. Geri sürükleyin veya **Odaya al** ile önerilen konumu onaylayın. **Eşyalar → Plan dışında** bölümünde listelenirler. Proje dosyasında saklanır, PNG çıktısına ve odanın eşya sayısına girmezler.
+- **Kenara al** ile mobilyayı 2B ve 3B görünümde planın yanında bekletebilirsiniz. İsterseniz eşyayı planı çevreleyen dikdörtgenin en az 2 cm dışına sürükleyin. Duvarı kısmen geçen eşya kırmızı kalır. Plan dışındaki eşyalar oda değiştirdiğinizde de görünür. Geri sürükleyin veya **Odaya al** ile önerilen konumu onaylayın. **Eşya listesi → Plan dışında** bölümünde listelenirler. Proje dosyasında saklanır, PNG çıktısına ve odanın eşya sayısına girmezler.
 - **Çalışma alanı** eşyaları sağ alttaki kutuda saklar. Özelliklerdeki kutu simgesine basın veya eşyayı kutuya sürükleyin. Diğer odaya geçip kutuyu açın. Kartı seçin ya da görselini planda istediğiniz yere sürükleyin. Vazgeçerseniz veya yerleşim geçersizse kart kutuda kalır. Kayıt ve JSON dosyası bu alanı da içerir.
 - **Yapı → Balkon kapısı** ile sürgülü kapı eklenir. İlk çizimde **Kapı ekle → Kapı tipi** seçicisi de kullanılabilir. Balkon kapısı dış duvara yerleşir, başka bir oda veya ortak geçiş açmaz.
 - **Yüzeyler** altında her kaplama için sekiz hazır renk ile özel renk girişi vardır. Panelde seçili odayı veya **Tüm ev** seçimini kontrol edin. **Tüm ev** görünümünde kaplama, renk ve sıfırlama işlemleri bütün odalara uygulanır. Sadece zemin rengini değiştirirseniz odaların mevcut kaplamaları korunur. Her değişikliği tek adımda geri alabilirsiniz.
@@ -67,7 +67,7 @@ Odayı oluşturduktan sonra **Yapı → Kiriş ve duvar detayı** bölümünü a
 
 - **Tavan kirişi** için tavandan sarkmayı girin. Örneğin 270 cm’lik bir odada 40 cm sarkma, kirişin altında 230 cm boşluk bırakır. Altındaki 229,9 cm yüksekliğinde bir gardırop sığar. 230 cm’lik gardırop kirişe değeceği için kaydedilemez. Kiriş taban alanını değiştirmez.
 - **Duvar çıkıntısı** oda içine doğru uzanır ve kullanılabilir alanı azaltır. **Duvar girintisi** dışa doğru bir niş açarak alanı artırır. İkisi de zeminden tavana uzanır. Önizlemede yeni alanı ve diğer odalarla olası çakışmaları kontrol edin.
-- **Serbest kiriş** kartını kullanarak duvardan bağımsız kiriş yerleştirebilirsiniz. Kirişe veya **Eşyalar** listesindeki adına dokunarak ölçülerini değiştirebilirsiniz.
+- **Serbest kiriş** kartını kullanarak duvardan bağımsız kiriş yerleştirebilirsiniz. Kirişe veya **Eşya listesi** bölümündeki adına dokunarak ölçülerini değiştirebilirsiniz.
 
 ![Numaralı duvarlar, kiriş kesiti ve net yükseklik](docs/kiris.png)
 
@@ -92,7 +92,9 @@ Kayıtlar tarayıcı ve adres bazındadır. Tarayıcı verileri silindiğinde, �
 | Ctrl veya ⌘ + S | Projeyi indir |
 | Delete, Esc | Seçili eşyayı sil, işlemi iptal et |
 
-## Eşyaları birbirine tutturma
+## Eşyaları boyutlandırma, döndürme ve hizalama
+
+**Döndürmek için** 2B veya 3B görünümde eşyayı seçin. Fareyi köşedeki karenin hemen dışına getirin. Kavisli ok belirdiğinde sürükleyin. Merkez sabit kalır ve dönüş açısı planda görünür. Mıknatıs açıkken 45° katlarına 3° kala açı hizalanır. Alt (Option) hizalamayı geçici olarak kapatır. Shift ile 15° adımlarla döndürebilirsiniz. Esc devam eden dönüşü iptal eder. Kilitli eşyalar ve duvara bağlı öğeler serbestçe döndürülemez.
 
 Bir eşyayı seçin. 2B ve 3B görünümde kenarındaki yuvarlak tutamaçla tek ölçüyü, köşedeki kareyle iki ölçüyü değiştirin. Karşı kenar veya köşe sabit kalır. Yuvarlak eşyalar ve kare masa takımları oranlarını korur. Sürükleme sırasında ölçüler 1 mm adımla değişir. 10 cm’den küçük ölçüleri sayısal alanlara girebilirsiniz. Duvara bağlı öğelerin ölçülerini de bu alanlardan değiştirin.
 

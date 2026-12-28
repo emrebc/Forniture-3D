@@ -685,7 +685,7 @@ export default function RoomEditor({
   }
   function beginDoor(existing?: Item, source = currentRoom, event?: PEvent) {
     if (existing?.locked) {
-      setError("Bu kapı kilitli. Önce Eşyalar bölümünde kilidi açın.");
+      setError("Bu kapı kilitli. Önce Eşya listesi bölümünde kilidi açın.");
       return;
     }
     const next = existing ? source : confirmed();
