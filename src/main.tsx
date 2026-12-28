@@ -305,8 +305,20 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     return null;
   }
   function addRoom() {
+    choose(null);
     editor(nextRoom(p.rooms));
   }
+  // In the whole-house view, focus is remembered for navigation only.
+  const roomActions = all
+    ? undefined
+    : {
+        room,
+        edit: () => {
+          choose(null);
+          editor(room);
+        },
+        detail: () => dialog("wall"),
+      };
   function pick(r?: Room, i?: Item) {
     cancel();
     say("");
@@ -765,8 +777,8 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
               build={tab === "Yapı"}
               start={start}
               close={() => show(false)}
-              editor={() => editor(room)}
-              detail={() => dialog("wall")}
+              selected={roomActions}
+              chooseRoom={() => go("Odalar")}
             />
           </div>
           {target ? (
@@ -802,11 +814,8 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
               {tab === "Odalar" ? (
                 <Rooms
                   project={p}
-                  room={room}
-                  all={all}
+                  selected={roomActions}
                   pick={switchRoom}
-                  edit={editor}
-                  detail={() => dialog("wall")}
                   add={addRoom}
                   remove={() => dialog("remove")}
                   update={replace}
@@ -954,21 +963,15 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                   </button>
                 ))}
                 <hr />
+                {roomActions && (
+                  <button onClick={roomActions.edit}>
+                    <PencilRuler />
+                    Odayı düzenle
+                  </button>
+                )}
                 <button
-                  onClick={() => {
-                    editor(room);
-                    choose(null);
-                  }}
-                >
-                  <PencilRuler />
-                  Odayı çiz ve düzenle
-                </button>
-                <button
-                  disabled={p.rooms.length >= 30}
-                  onClick={() => {
-                    addRoom();
-                    choose(null);
-                  }}
+                  disabled={p.rooms.length >= projectLimits.rooms}
+                  onClick={addRoom}
                 >
                   <Plus />
                   Oda ekle
@@ -1070,9 +1073,10 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
             <p>
               <b>1. Planınızı çizin</b>İlk köşeyi seçip duvarları çizin. Odayı
               kapatın, “Kapı ekle” ile duvarı seçin ve “Oda ekle” ile aynı
-              planda devam edin. Yapı bölümünde “Kiriş ve duvar detayı”nı açın.
-              Planda bir duvar seçip tavandan sarkan kiriş, girinti veya çıkıntı
-              ekleyin.
+              planda devam edin. Mevcut bir odayı değiştirmek için Odalar
+              listesinden odayı seçip “Odayı düzenle”ye basın. Kiriş eklemek
+              için “Kiriş ve duvar detayı”nı açın. Planda bir duvar seçip
+              tavandan sarkan kiriş, girinti veya çıkıntı ekleyin.
             </p>
             <p>
               <b>2. Eşyaları yerleştirin</b>Bir karta tıklayıp ölçüleri girin ve

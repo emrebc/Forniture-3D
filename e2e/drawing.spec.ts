@@ -8,13 +8,15 @@ test("Oda çakışması engellenir ve elle çizilen girintili plan yeniden açı
     page.getByRole("button", { name, exact: true });
   await button("Proje aç").click();
   await button("Örnek evi aç").click();
-  const dialog = page.getByRole("dialog", { name: "Oda planı" });
+  const dialog = page.getByRole("dialog", {
+    name: /^(Odayı düzenle|Yeni oda)$/,
+  });
   const fill = (name: string, s: string) =>
     dialog.getByLabel(name, { exact: true }).fill(s);
   const press = (name: string) =>
     dialog.getByRole("button", { name, exact: true }).click();
   await button("Oda seç").click();
-  await button("Odayı çiz ve düzenle").click();
+  await button("Odayı düzenle").click();
   await fill("Genişlik", "700");
   await dialog.getByLabel("Genişlik", { exact: true }).blur();
   await expect(

@@ -45,19 +45,26 @@ import { groups, productCount, structures, findProducts } from "./groups";
 import { ItemPreview } from "./ItemPreview";
 import { PartEditor } from "./PartEditor";
 
+import { projectLimits } from "./validation";
 import "./catalogPanel.css";
+
+type RoomActions = {
+  room: Room;
+  edit: () => void;
+  detail: () => void;
+};
 
 export function Catalog({
   build,
   start,
-  editor,
-  detail,
+  selected,
+  chooseRoom,
   close,
 }: {
   build: boolean;
   start: (k: Kind) => void;
-  editor: () => void;
-  detail: () => void;
+  selected?: RoomActions;
+  chooseRoom: () => void;
   close: () => void;
 }) {
   const [family, setFamily] = useState<(typeof groups)[number]>(),
@@ -104,12 +111,20 @@ export function Catalog({
       </div>
       {build ? (
         <div className="structure-tools">
-          <button className="primary" onClick={detail}>
-            <PanelsTopLeft /> Kiriş ve duvar detayı
-          </button>
-          <button className="outline" onClick={editor}>
-            <PencilRuler /> Duvarları çiz ve düzenle
-          </button>
+          {selected ? (
+            <>
+              <button className="primary" onClick={selected.detail}>
+                <PanelsTopLeft /> Kiriş ve duvar detayı
+              </button>
+              <button className="outline" onClick={selected.edit}>
+                <PencilRuler /> Odayı düzenle
+              </button>
+            </>
+          ) : (
+            <button className="outline" onClick={chooseRoom}>
+              <LayoutGrid /> Duvar ve kiriş için oda seç
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -500,34 +515,35 @@ export function Details({
 }
 export function Rooms({
   project,
-  room,
-  all,
+  selected,
   pick,
-  edit,
-  detail,
   add,
   remove,
   update,
   layout,
 }: {
   project: Project;
-  room: Room;
-  all: boolean;
+  selected?: RoomActions;
   pick: (r?: Room) => void;
-  edit: (r: Room) => void;
-  detail: () => void;
   add: () => void;
   remove: () => void;
   update: (r: Room) => void;
   layout: () => void;
 }) {
+  const room = selected?.room;
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const active = list.current?.querySelector(".current");
+    if (active) active.scrollIntoView({ block: "nearest" });
+    else if (list.current) list.current.scrollTop = 0;
+  }, [room?.id]);
   const rooms = project.rooms,
     total = rooms.reduce((a, r) => a + area(r.points), 0) / 1e4,
     box = bounds(rooms.flatMap(world));
   return (
-    <div className="scroll rooms-panel">
+    <div className="scroll rooms-panel" data-overview={!room}>
       <button
-        className={"room-row " + (all ? "current" : "")}
+        className={"room-row " + (!room ? "current" : "")}
         onClick={() => pick()}
       >
         <House />
@@ -539,13 +555,11 @@ export function Rooms({
         </div>
         <ChevronRight />
       </button>
-      <div className="room-list">
+      <div className="room-list" ref={list}>
         {rooms.map((r) => (
           <button
             key={r.id}
-            className={
-              "room-row " + (!all && room.id === r.id ? "current" : "")
-            }
+            className={"room-row " + (room?.id === r.id ? "current" : "")}
             onClick={() => pick(r)}
           >
             <LayoutGrid />
@@ -560,48 +574,52 @@ export function Rooms({
         ))}
       </div>
       <button
-        className="outline wide"
-        disabled={rooms.length >= 30}
+        className={room ? "outline wide" : "primary wide"}
+        disabled={rooms.length >= projectLimits.rooms}
         onClick={add}
       >
         <Plus />
         Oda ekle
       </button>
-      <div className="row subtitle">
-        <h3>{room.name}</h3>
-        <Icon
-          icon={Trash2}
-          label="Odayı sil"
-          action={remove}
-          disabled={rooms.length <= 1}
-        />
-      </div>
-      <button className="primary wide" onClick={() => edit(room)}>
-        <PencilRuler />
-        Odayı çiz ve düzenle
-      </button>
-      <button className="outline wide" onClick={detail}>
-        <PanelsTopLeft /> Kiriş ve duvar detayı
-      </button>
-      <div className="row subtitle">
-        <h3>Evdeki konumu</h3>
-      </div>
-      <div className="fields">
-        <Field
-          label="X"
-          value={room.x}
-          min={-1e7}
-          max={1e7}
-          onChange={(x) => update({ ...room, x })}
-        />
-        <Field
-          label="Y"
-          value={room.y}
-          min={-1e7}
-          max={1e7}
-          onChange={(y) => update({ ...room, y })}
-        />
-      </div>
+      {selected && room && (
+        <>
+          <div className="row subtitle">
+            <h3>{room.name}</h3>
+            <Icon
+              icon={Trash2}
+              label="Odayı sil"
+              action={remove}
+              disabled={rooms.length <= 1}
+            />
+          </div>
+          <button className="primary wide" onClick={selected.edit}>
+            <PencilRuler />
+            Odayı düzenle
+          </button>
+          <button className="outline wide" onClick={selected.detail}>
+            <PanelsTopLeft /> Kiriş ve duvar detayı
+          </button>
+          <div className="row subtitle">
+            <h3>Evdeki konumu</h3>
+          </div>
+          <div className="fields">
+            <Field
+              label="X"
+              value={room.x}
+              min={-1e7}
+              max={1e7}
+              onChange={(x) => update({ ...room, x })}
+            />
+            <Field
+              label="Y"
+              value={room.y}
+              min={-1e7}
+              max={1e7}
+              onChange={(y) => update({ ...room, y })}
+            />
+          </div>
+        </>
+      )}
       <button className="outline wide" onClick={layout}>
         <Move />
         Odaları planda taşı

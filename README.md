@@ -32,7 +32,7 @@ Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL
 2. **Projeni oluştur** boş bir çizim alanı açar. Köşelere tıklayın veya uzunluğu yazıp yön seçin. **Odayı kapat** ile çizimi tamamlayın. Dört köşeli bir çizimden doğrudan **Kapı ekle** ya da **Oda ekle** de seçebilirsiniz.
 3. **Kapı ekle** ile duvarda istediğiniz yere dokunun. Kapıyı sürükleyebilir veya A köşesinden olan uzaklığı, genişliği ve yüksekliği santimetreyle girebilirsiniz. **Kapıyı yerleştir** ile onaylayın. Kapıya tekrar dokunarak düzenleyin. Ortak duvardaki kapı diğer odadan da görünür. Diğer odada **Eşyalar → Ortak kapı** kaydından düzenlemeye geçebilirsiniz.
 4. **Oda ekle** ile mevcut planda yeni bir çizime başlayın. İlk köşeyi eski bir köşeye veya duvara yaklaştırınca hizalanır. Alt tuşu bu hizalamayı geçici olarak kapatır. Dikdörtgen ve L oda seçenekleri sağdaki boş alandan başlar. **Odayı iptal et** yalnızca eklemekte olduğunuz odayı kaldırır. Önceki odalara isimlerinden veya oda listesinden dönebilirsiniz.
-5. **Projeyi oluştur** ile yerleşime geçin. **Odalar → Odayı çiz ve düzenle** ile ortak plana dönebilirsiniz. **Odalar → Odaları planda taşı** ile konumları düzenleyin. Kesin yerleşim için X ve Y değerlerini girin.
+5. **Projeyi oluştur** ile yerleşime geçin. Yeni bir oda için **Oda ekle** düğmesini kullanın. Mevcut bir odayı değiştirmek için **Odalar** listesinden odayı seçip **Odayı düzenle** düğmesine basın. **Tüm ev** seçiliyken tek bir odaya ait düzenleme araçları gizlenir. **Odalar → Odaları planda taşı** ile konumları düzenleyin. Kesin yerleşim için X ve Y değerlerini girin.
 6. **Mobilya** bölümünde bir ürün ailesini seçin. Ürün kartına tıklayıp ölçüleri değiştirin. Dolaplarda kapak sayısını, mutfakta tezgâh rengini seçebilirsiniz. **Yerleştir** ile onaylayın. Kartları doğrudan sürükleyebilirsiniz. Telefonda **Planda taşı** ile konumu ayarlayın, ardından onay işaretine dokunun. Yeşil çizgiler geçerli yerleşimi, kırmızı çizgiler temas veya taşmayı gösterir. Geçersiz konum kaydedilmez.
 7. Oda seçicisinden **Tüm ev** görünümüne geçin. Boş alanda sürüklemek 3B’de kamerayı döndürür, 2B’de planı kaydırır. Eşyayı taşımak için tekrar eşyanın kendisinden tutun. Pusula tam üstten görünümü açar, yanındaki oklar 45 derecelik dönüş sağlar.
 
@@ -58,7 +58,7 @@ Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL
 
 ## Salonda kiriş, girinti ve çıkıntı
 
-**Odalar → Odayı çiz ve düzenle** ile duvarları metre veya santimetre cinsinden düzenleyebilirsiniz. İlk çizimde bir duvara dokunarak girinti veya çıkıntı ekleyebilirsiniz.
+**Odalar** listesinden bir oda seçtikten sonra **Odayı düzenle** ile duvarları metre veya santimetre cinsinden düzenleyebilirsiniz. İlk çizimde bir duvara dokunarak girinti veya çıkıntı ekleyebilirsiniz.
 
 Odayı oluşturduktan sonra **Yapı → Kiriş ve duvar detayı** bölümünü açın. Plandaki duvar numarasına dokunun veya listeden duvarı seçin. A köşesinden uzaklığı, uzunluğu ve derinliği girin. **Tüm duvar** seçili duvarın tamamını kullanır.
 

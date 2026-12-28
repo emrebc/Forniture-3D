@@ -678,6 +678,17 @@
 .re-dialog .re-draw[data-door="true"] {
   cursor: crosshair;
 }
+.re-room-mode {
+  display: none;
+}
+@media (max-width: 690px) {
+  .re-room-count {
+    display: none;
+  }
+  .re-room-mode {
+    display: inline;
+  }
+}
 .re-room-select .re-input svg:first-child {
   left: 10px;
 }

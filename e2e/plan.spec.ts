@@ -78,9 +78,10 @@ test("Dört noktadan sonra kapı ve ikinci oda tek planda oluşturulur", async (
     y: 0,
   });
   expect(b.points[2].y).toBe(a.points[2].y);
-  await p
-    .getByRole("button", { name: "Odayı çiz ve düzenle", exact: true })
-    .click();
+  await expect(btn(p, "Odayı düzenle")).toHaveCount(0);
+  await p.locator(".room-list button").filter({ hasText: a.name }).click();
+  await click("Odayı düzenle");
+  await expect(p.getByLabel("Oda adı", { exact: true })).toHaveValue(a.name);
   await p.getByLabel("Oda adı", { exact: true }).fill("Yeni salon");
   await click("Kapat");
   await click("Çizime dön");
@@ -90,4 +91,77 @@ test("Dört noktadan sonra kapı ve ikinci oda tek planda oluşturulur", async (
   await click("Kapat");
   await click("Değişiklikleri at");
   expect(await stored(p)).toEqual(data);
+});
+
+test("Tüm ev görünümünde oda işlemleri gizlenir, Oda ekle boş bir çizim açar", async ({
+  page: p,
+}) => {
+  await p.goto("/?plan=110&view=3d");
+  const sidebar = p.locator(".rooms-panel");
+  const menu = p.locator(".room-choice .popup");
+  const name = "Odayı düzenle";
+  await expect(sidebar.getByRole("button", { name: "Oda ekle" })).toBeVisible();
+  await expect(btn(p, name)).toHaveCount(0);
+  await expect(btn(p, "Odayı sil")).toHaveCount(0);
+  await expect(sidebar.getByText("Evdeki konumu")).toHaveCount(0);
+  const before = await stored(p);
+  await btn(p, "Oda ekle").click();
+  const add = p.getByRole("dialog", { name: "Yeni oda" });
+  await expect(add.getByLabel("Oda adı", { exact: true })).toHaveValue("Oda 9");
+  await expect(
+    add.getByRole("button", { name: "Planı kaydet" }),
+  ).toBeDisabled();
+  await add.getByRole("button", { name: "Geri dön" }).click();
+  await expect(add).toHaveCount(0);
+  await expect(btn(p, "Oda seç")).toContainText("Tüm ev");
+  await p.locator(".room-list button").filter({ hasText: "Mutfak" }).click();
+  await expect(btn(p, "Odayı sil")).toBeVisible();
+  await btn(p, name).click();
+  const edit = p.getByRole("dialog", { name });
+  await expect(edit.getByLabel("Oda adı", { exact: true })).toHaveValue(
+    "Mutfak",
+  );
+  await edit.getByRole("button", { name: "Kapat", exact: true }).click();
+  await btn(p, "Oda seç").click();
+  await menu.getByRole("button", { name: "Tüm ev" }).click();
+  await expect(btn(p, name)).toHaveCount(0);
+  await expect(btn(p, "Kiriş ve duvar detayı")).toHaveCount(0);
+  await btn(p, "Oda seç").click();
+  await expect(menu.getByRole("button", { name })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: "Oda ekle" })).toBeVisible();
+  await btn(p, "Oda seç").click();
+  await btn(p, "Yapı").click();
+  await expect(btn(p, name)).toHaveCount(0);
+  await btn(p, "Duvar ve kiriş için oda seç").click();
+  await p.locator(".room-list button").filter({ hasText: "Salon" }).click();
+  await btn(p, "Yapı").click();
+  await btn(p, name).click();
+  await expect(edit.getByLabel("Oda adı", { exact: true })).toHaveValue(
+    "Salon",
+  );
+  await edit.getByRole("button", { name: "Kapat", exact: true }).click();
+  expect(await stored(p)).toEqual(before);
+});
+test("Telefonun oda menüsünde düzenleme yalnız seçilen odayı açar", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 360, height: 780 });
+  await p.goto("/?plan=110&view=2d");
+  const menu = p.locator(".room-choice .popup");
+  await btn(p, "Oda seç").click();
+  await expect(menu.getByRole("button", { name: "Odayı düzenle" })).toHaveCount(
+    0,
+  );
+  await menu.getByRole("button", { name: /Hobi odası/ }).click();
+  await btn(p, "Oda seç").click();
+  await menu.getByRole("button", { name: "Odayı düzenle" }).click();
+  await expect(p.getByLabel("Oda adı", { exact: true })).toHaveValue(
+    "Hobi odası",
+  );
+  await btn(p, "Kapat").click();
+  await btn(p, "Oda seç").click();
+  await menu.getByRole("button", { name: "Tüm ev" }).click();
+  await btn(p, "Odalar").click();
+  await expect(btn(p, "Odayı düzenle")).toHaveCount(0);
+  await expect(btn(p, "Oda ekle")).toBeVisible();
 });

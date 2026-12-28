@@ -1612,8 +1612,23 @@ aside[hidden],
 .shelf {
   display: contents;
 }
+.rooms-panel[data-overview="true"] {
+  display: flex;
+  flex-direction: column;
+}
+.rooms-panel[data-overview="true"] > :not(.room-list) {
+  flex-shrink: 0;
+}
+.rooms-panel[data-overview="true"] .room-list {
+  max-height: none;
+  min-height: min(20dvh, 120px);
+}
+.room-list .room-row {
+  padding-block: 8px;
+  margin-top: 6px;
+}
 .room-list {
-  max-height: min(28dvh, 260px);
+  max-height: min(28dvh, 256px);
   overflow: auto;
   scrollbar-width: thin;
 }

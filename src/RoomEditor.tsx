@@ -559,9 +559,22 @@ export default function RoomEditor({
     setManual(null);
     setError(null);
   }
+  const existingRoom = originalRooms?.some((r) => r.id === room.id);
+  const editorTitle = setup
+    ? "Yeni proje"
+    : existingRoom
+      ? "Odayı düzenle"
+      : "Yeni oda";
   const newRoom = neighbors.length > 0 && !room.points.length;
   const emptyNext = open && count === 0 && newRoom;
+  const standaloneAddition =
+    !setup && !existingRoom && room.id === initial.id && !sketch.fromId;
   function abandonRoom() {
+    // A new sketch opened from the workspace has no previous drawing to resume.
+    if (standaloneAddition) {
+      requestClose();
+      return;
+    }
     update(
       startPlan(
         neighbors.find((r) => r.id === sketch.fromId) ?? neighbors.at(-1)!,
@@ -648,6 +661,7 @@ export default function RoomEditor({
       return;
     }
     if (emptyNext) {
+      if (standaloneAddition) return;
       setError(
         onSave(
           neighbors,
@@ -960,7 +974,7 @@ export default function RoomEditor({
             </span>
           )}
           <h2 id={unique + "title"} tabIndex={-1}>
-            {setup ? "Yeni proje" : "Oda planı"}
+            {editorTitle}
           </h2>
           <div className="re-plan-actions">
             <button
@@ -1032,7 +1046,16 @@ export default function RoomEditor({
               <>
                 {rooms.length > 1 && (
                   <label className="re-field re-room-select">
-                    <span>Aktif oda · {rooms.length} oda</span>
+                    <span>
+                      <span className="re-room-count">
+                        Aktif oda · {rooms.length} oda
+                      </span>
+                      <span className="re-room-mode">
+                        {setup
+                          ? "Aktif oda · " + rooms.length + " oda"
+                          : editorTitle}
+                      </span>
+                    </span>
                     <span className="re-input">
                       <LayoutGrid size={16} />
                       <select
@@ -1949,6 +1972,7 @@ export default function RoomEditor({
               !!problem ||
               !!doorProblem ||
               collisions.size > 0 ||
+              (emptyNext && standaloneAddition) ||
               (open && !emptyNext && !canClose)
             }
           >
