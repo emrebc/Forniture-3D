@@ -1,3 +1,4 @@
+import { Staging, type Tray } from "./Staging";
 import { useRef, useLayoutEffect, useState, useEffect } from "react";
 import type { PointerEvent, DragEvent, ReactNode } from "react";
 import {
@@ -40,6 +41,9 @@ export interface Target {
   i: Item;
 }
 interface Props {
+  tray: Tray;
+  radius: boolean;
+  park: (i: Item) => void;
   reopen: () => void;
   invalid: boolean;
   rooms: Room[];
@@ -96,6 +100,9 @@ function firstView(room: Room, all: boolean, plan: boolean) {
   return home;
 }
 export function Workspace({
+  tray,
+  park,
+  radius,
   reopen,
   invalid,
   rooms,
@@ -158,7 +165,21 @@ export function Workspace({
           },
   );
   const focus = all ? "all" : room.id;
+  function dockAt(e: PointerEvent<HTMLCanvasElement>) {
+    const dock = root.current?.querySelector<HTMLElement>("[data-dock]");
+    if (!dock) return false;
+    const b = dock.getBoundingClientRect();
+    const over =
+      e.clientX >= b.left &&
+      e.clientX <= b.right &&
+      e.clientY >= b.top &&
+      e.clientY <= b.bottom;
+    dock.dataset.over = String(over);
+    return over;
+  }
   function endGesture() {
+    const dock = root.current?.querySelector<HTMLElement>("[data-dock]");
+    if (dock) delete dock.dataset.over;
     drag.current = null;
     const el = over.current;
     for (const id of touches.current.keys())
@@ -278,6 +299,8 @@ export function Workspace({
       plan: plan || !support,
       all,
       selected: active?.i.id ?? sel,
+      positioning: !!active,
+      radius,
       bad: msg ? (moving?.id ?? active?.i.id) : undefined,
       measures,
       focus: room.id,
@@ -297,6 +320,7 @@ export function Workspace({
     cut,
     ruler,
     support,
+    radius,
     active,
     moving,
   ]);
@@ -393,7 +417,7 @@ export function Workspace({
         elev: limit(d.v.elev + delta.y * 0.35, 9, 90),
       });
     else if (d.mode === "item" && d.i && d.r) {
-      previewAt(draggedItem(d.i, d.r, slide));
+      previewAt(dockAt(e) ? undefined : draggedItem(d.i, d.r, slide));
     } else if (d.mode === "rooms" && d.r) {
       const original = d.r,
         shape = bounds(original.points);
@@ -417,11 +441,16 @@ export function Workspace({
     if (!touches.current.has(e.pointerId)) return;
     const d = drag.current,
       s = studio.current!;
+    const overDock = d?.mode === "item" && dockAt(e);
     endGesture();
     if (!d || d.pinch || e.type !== "pointerup" || e.button !== 0) return;
     const pt = local(e);
     if (d.moved || length(diff(pt, d.start)) >= dragThreshold) {
       if (d.mode === "item" && d.i && d.r) {
+        if (overDock) {
+          park(d.i);
+          return;
+        }
         // Release can precede React rendering the final pointermove.
         const target = draggedItem(d.i, d.r, diff(s.floor(pt), d.origin));
         const err = placementError(target.i, target.r, rooms);
@@ -464,8 +493,20 @@ export function Workspace({
       .find((m) => m.startsWith("application/forma-"))
       ?.slice(18);
     const type = catalog.find((c) => c.kind.toLowerCase() === kind)?.kind;
-    if (!type) return;
-    const item = dragKind || sized(type, room);
+    const entry = e.dataTransfer.types.find((t) =>
+      t.startsWith("application/forma-index-"),
+    );
+    const stored = entry
+      ? tray.items[Number(entry.split("-").at(-1))]
+      : undefined;
+    if (
+      stored &&
+      drop &&
+      e.dataTransfer.getData("application/forma-staged") !== stored.id
+    )
+      return;
+    if (!stored && !type) return;
+    const item = stored || dragKind || sized(type!, room);
     if (!dragKind) setKind(item);
     const target = at(item, ground);
     if (drop) {
@@ -527,6 +568,29 @@ export function Workspace({
         }}
       />
       {children}
+      <Staging
+        {...tray}
+        slide={(item, point, finish) => {
+          if (!point) {
+            previewAt(undefined);
+            return;
+          }
+          const scene = studio.current!;
+          const pos = local(point);
+          const outside =
+            pos.x < 0 || pos.x > scene.w || pos.y < 0 || pos.y > scene.h;
+          const target = at(item, scene.floor(pos));
+          if (!finish) {
+            previewAt(outside ? undefined : target);
+            return;
+          }
+          previewAt(undefined);
+          if (outside) return;
+          const error = placementError(target.i, target.r, rooms);
+          if (error) fail(error);
+          else move(target.r, target.i, true);
+        }}
+      />
       <div className="float top-right">
         <button
           className={"text-tool " + (measures ? "checked" : "")}

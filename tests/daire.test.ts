@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { diningLayout } from "../src/dining";
 import { daire } from "../src/daire";
 import {
   area,
@@ -106,9 +107,9 @@ describe("110 m² · 3+1", () => {
       [seat] = by(office, "officeChair");
     expect(distance(front(desk), seat)).toBeLessThan(45);
     expect(distance(front(seat), desk)).toBeLessThan(distance(seat, desk));
-    has(kitchen, "roundTable", "sinkUnit", "hobUnit", "fridge");
+    has(kitchen, "roundDining", "sinkUnit", "hobUnit", "fridge");
     const [door] = by(kitchen, "door"),
-      [table] = by(kitchen, "roundTable");
+      [table] = by(kitchen, "roundDining");
     expect(distance(front(door), table)).toBeLessThan(distance(door, table));
     expect(Math.abs(door.y - table.y)).toBeLessThan(table.d / 2);
     const [sink] = by(kitchen, "sinkUnit"),
@@ -118,7 +119,8 @@ describe("110 m² · 3+1", () => {
     expect(sink.angle).toBe(180);
     expect(hob.angle).toBe(90);
     expect(Math.min(sink.y, hob.y)).toBeGreaterThan(door.y);
-    expect(by(kitchen, "chair")).toHaveLength(4);
+    expect(by(kitchen, "chair")).toHaveLength(0);
+    expect(diningLayout(table.kind).seats).toHaveLength(4);
     has(dressing, "vanity", "wardrobe");
     const units = by(dressing, "wardrobe").filter((i) => i.doors > 0);
     expect(units.map((i) => i.doors).sort()).toEqual([4, 5]);
@@ -231,6 +233,15 @@ it("dış kapıdan her eşiğe, oda girişlerinden eşyalara kesintisiz yürüne
         check(i);
       } else if (["officeChair", "pouf", "chair"].includes(i.kind)) {
         check(i, i, 70);
+      } else if (i.kind === "roundDining") {
+        const layout = diningLayout(i.kind);
+        for (const { x, y } of layout.seats) {
+          check(
+            i,
+            at(i, (x * i.w) / layout.outerW, (y * i.d) / layout.outerD),
+            70,
+          );
+        }
       } else if (i.kind === "ovalDining") {
         for (const s of [-1, 1])
           for (const x of [-0.3, 0, 0.3])

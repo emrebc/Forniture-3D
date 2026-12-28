@@ -22,7 +22,17 @@ import {
 } from "three";
 
 export type V = [number, number, number];
-type Surface = "matte" | "weave" | "oak" | "metal" | "leaf" | "glass" | "light";
+type Surface =
+  | "matte"
+  | "weave"
+  | "oak"
+  | "walnut"
+  | "porcelain"
+  | "travertine"
+  | "metal"
+  | "leaf"
+  | "glass"
+  | "light";
 type Tint = string | Color;
 interface Batch {
   positions: number[];
@@ -64,7 +74,7 @@ function texture(surface: Surface) {
         Math.sin(wave * 0.29) * 0.4 +
         Math.sin(wave * 1.24) * 0.42;
       const stitch = (y % 4 < 2 ? x : x + 2) % 4 < 2;
-      const level =
+      let level =
         surface === "weave"
           ? 224 +
             (stitch ? 8 : -8) +
@@ -74,7 +84,54 @@ function texture(surface: Surface) {
             grain * 10 +
             rand() * 13 -
             rows[Math.floor(wave + size) % size] * 20;
-      data[index] = data[index + 1] = data[index + 2] = Math.min(255, level);
+      if (surface === "walnut") {
+        const bend =
+          y * tau +
+          0.14 * Math.sin(x * tau + 0.3 * Math.sin(y * tau)) +
+          0.075 * Math.sin(2 * x * tau + 2 * y * tau);
+        const field =
+          bend * 24 + Math.sin(bend * 6 + Math.cos(x * tau) * 0.65) * 1.15;
+        level =
+          209 +
+          Math.sin(field) * 15 +
+          Math.sin(field * 2) * 9 +
+          18 * Math.sin(bend * 5) +
+          (rand() - 0.5) * 25;
+      } else if (surface === "porcelain") {
+        const u = x * tau,
+          v = y * tau;
+        const seam =
+          2 * u +
+          v +
+          0.38 * Math.sin(u + v) +
+          0.12 * Math.sin(2 * u + 4 * v) +
+          0.045 * Math.cos(11 * u - v) +
+          0.02 * Math.sin(19 * v);
+        const vein = (t: number) => Math.exp(-Math.abs(Math.sin(t)) * 23);
+        level =
+          246 +
+          4 * Math.cos(seam + v) -
+          51 * vein(seam) -
+          24 * vein(seam + 0.24 * Math.cos(2 * v)) +
+          (rand() - 0.5) * 8;
+      } else if (surface === "travertine") {
+        const band =
+          y * tau +
+          0.08 * Math.sin(x * tau + y * tau) +
+          0.04 * Math.sin(2 * x * tau);
+        const pores = Math.sin(band * 14 + 3 * Math.sin(band * 4));
+        level =
+          224 +
+          17 * Math.sin(band * 7) +
+          9 * Math.sin(band * 14) +
+          10 * pores +
+          (rand() - 0.5) * 24;
+        if (rand() < 0.033 + 0.023 * pores) level -= 40 + rand() * 59;
+      }
+      data[index] =
+        data[index + 1] =
+        data[index + 2] =
+          Math.max(0, Math.min(255, level));
       data[index + 3] = 255;
     }
   }
@@ -99,9 +156,25 @@ function material(surface: Surface) {
     m.metalness = 0.22;
     m.roughness = 0.24;
   }
-  if (surface === "oak" || surface === "weave") {
+  if (
+    surface === "oak" ||
+    surface === "weave" ||
+    surface === "walnut" ||
+    surface === "porcelain" ||
+    surface === "travertine"
+  ) {
     m.map = texture(surface);
-    m.roughness = surface === "oak" ? 0.62 : 0.92;
+    m.roughness = {
+      oak: 0.62,
+      walnut: 0.49,
+      porcelain: 0.27,
+      travertine: 0.83,
+      weave: 0.92,
+    }[surface];
+    if (surface === "travertine") {
+      m.bumpMap = m.map;
+      m.bumpScale = 0.14;
+    }
   }
   if (surface === "leaf") m.side = DoubleSide;
   if (surface === "light") {
@@ -201,7 +274,14 @@ export class Builder {
     const c = new Color(color);
     const p = new Vector3(),
       n = new Vector3();
-    const res = surface === "oak" ? 96 : 25.6;
+    const res =
+      surface === "oak" || surface === "walnut"
+        ? 96
+        : surface === "porcelain"
+          ? 200
+          : surface === "travertine"
+            ? 118
+            : 25.6;
     const index = geo.index;
     for (let i = 0; i < (index ? index.count : position.count); i++) {
       batch.indices.push(offset + (index ? index.getX(i) : i));
@@ -308,6 +388,16 @@ export class Builder {
       color,
       surface,
     );
+  }
+  forEachVertex(visit: (x: number, h: number, z: number) => void) {
+    for (const { positions } of this.batches.values()) {
+      for (let j = 0; j < positions.length; j += 3)
+        visit(
+          Math.fround(positions[j]),
+          Math.fround(positions[j + 1]),
+          Math.fround(positions[j + 2]),
+        );
+    }
   }
   finish() {
     const group = new Group();

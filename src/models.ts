@@ -1,3 +1,7 @@
+import { modelColors } from "./modelParts";
+import { seating } from "./models/seating";
+import { diningSet } from "./models/dining";
+import { extraModel } from "./models/extras";
 import { decorScale } from "./decor";
 import { Box3, Vector3 } from "three";
 import type { Item } from "./types";
@@ -18,7 +22,6 @@ import {
   chair,
   coffee,
   desk,
-  dining,
   fridge,
   nightstand,
   roundTable,
@@ -27,12 +30,7 @@ import {
   tv,
 } from "./models/tables";
 
-import {
-  officeChair,
-  ovalDining,
-  vanity,
-  workstation,
-} from "./models/furnished";
+import { officeChair, vanity, workstation } from "./models/furnished";
 
 /** Models are pivoted at the center of the base. +Z is forward, +Y up. */
 export function makeModel(item: Item, decor = false) {
@@ -40,57 +38,69 @@ export function makeModel(item: Item, decor = false) {
   const c = item.color;
   switch (item.kind) {
     case "sofa":
+    case "cornerRight":
     case "sectional":
     case "loveseat":
       sofa(b, item);
       break;
+    case "chester":
+    case "moduleSofa":
+    case "tuxSofa":
+    case "wingChair":
+    case "swivelChair":
+    case "barrelChair":
+    case "recliner":
+      seating(b, item);
+      break;
     case "armchair":
-      armchair(b, c);
+      armchair(b, item);
       break;
     case "bed":
       bed(b, item);
       break;
     case "pouf":
-      pouf(b, c);
+      pouf(b, item);
       break;
     case "coffee":
-      coffee(b, c);
+      coffee(b, item);
       break;
     case "side":
-      side(b, c);
+      side(b, item);
       break;
     case "tv":
-      tv(b, c);
+      tv(b, item);
       break;
     case "chair":
-      chair(b, c);
+      chair(b, item);
       break;
     case "desk":
-      desk(b, c);
+      desk(b, item);
       break;
     case "dining":
-      dining(b, c);
-      break;
     case "ovalDining":
-      ovalDining(b, c);
+    case "roundDining":
+    case "squareDining":
+    case "eggDining":
+    case "softDining":
+      diningSet(b, item);
       break;
     case "vanity":
-      vanity(b, c);
+      vanity(b, item);
       break;
     case "workstation":
-      workstation(b, c);
+      workstation(b, item);
       break;
     case "officeChair":
-      officeChair(b, c);
+      officeChair(b, item);
       break;
     case "roundTable":
-      roundTable(b, c);
+      roundTable(b, item);
       break;
     case "nightstand":
-      nightstand(b, c);
+      nightstand(b, item);
       break;
     case "shelf":
-      shelf(b, c);
+      shelf(b, item);
       break;
     case "cabinet":
     case "wardrobe":
@@ -100,23 +110,23 @@ export function makeModel(item: Item, decor = false) {
       cabinetry(b, item);
       break;
     case "fridge":
-      fridge(b, c);
+      fridge(b, item);
       break;
     case "plant":
-      plant(b, c);
+      plant(b, item);
       break;
     case "lamp":
-      lamp(b, c);
+      lamp(b, item);
       break;
     case "art":
-      art(b, c);
+      art(b, item);
       break;
     case "window":
     case "curtain":
       windowModel(b, item);
       break;
     case "door":
-      door(b, c);
+      door(b, item);
       break;
     case "rug":
       rug(b, item);
@@ -124,6 +134,27 @@ export function makeModel(item: Item, decor = false) {
     case "beam":
     case "column":
       b.box([0, 0, 0], [item.w, item.h, item.d], c);
+      break;
+    case "roundCoffee":
+    case "nesting":
+    case "console":
+    case "bench":
+    case "stoolBar":
+    case "bunk":
+    case "singleBed":
+    case "upholsteredBed":
+    case "dresser":
+    case "mediaWall":
+    case "island":
+    case "shoe":
+    case "wallShelf":
+    case "floorMirror":
+    case "roundRug":
+    case "runner":
+    case "ficus":
+    case "arcLamp":
+    case "balcony":
+      extraModel(b, item);
       break;
     default: {
       const unhandled: never = item.kind;
@@ -142,6 +173,16 @@ export function makeModel(item: Item, decor = false) {
       geo
         .translate(-center.x, -bounds.min.y, -center.z)
         .scale(item.w / size.x, item.h / size.y, item.d / size.z);
+      if (item.kind === "cornerRight") {
+        // Mirroring the chaise also reverses triangle winding.
+        geo.scale(-1, 1, 1);
+        const index = geo.getIndex()!;
+        for (let k = 0; k < index.count; k += 3) {
+          const second = index.getX(k + 1);
+          index.setX(k + 1, index.getX(k + 2));
+          index.setX(k + 2, second);
+        }
+      }
     }
   }
   if (
@@ -152,8 +193,9 @@ export function makeModel(item: Item, decor = false) {
   ) {
     const arrangement = new Builder();
     const wide = item.kind === "coffee";
-    bouquet(arrangement, [wide ? 23 : 0, 0, 0]);
-    if (wide) bookStack(arrangement, [-20, 0, 4]);
+    const colors = modelColors({ ...item, decor: true });
+    bouquet(arrangement, [wide ? 23 : 0, 0, 0], colors);
+    if (wide) bookStack(arrangement, [-20, 0, 4], colors);
     const extras = arrangement.finish();
     extras.position.y = item.h;
     extras.scale.setScalar(decorScale(item));

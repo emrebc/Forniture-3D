@@ -27,9 +27,11 @@ for (const { kind, h, w, d } of catalog) {
     model = makeModel(i);
   scene.add(model);
   const yaw = kind === "sectional" ? -0.53 : 0.57,
-    angle = ["rug", "bed", "coffee", "dining", "side"].includes(kind)
-      ? 0.48
-      : 0.32;
+    angle = kind.toLowerCase().endsWith("dining")
+      ? 0.65
+      : ["rug", "bed", "coffee", "side"].includes(kind)
+        ? 0.48
+        : 0.32;
   const focus = new T.Vector3(0, h / 2, 0);
   camera.position.set(
     750 * Math.sin(yaw),

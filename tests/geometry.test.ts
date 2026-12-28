@@ -338,7 +338,7 @@ describe("wall placement and automatic suggestions", () => {
         .filter((entry) => isWall(entry.kind))
         .map((entry) => entry.kind)
         .sort(),
-    ).toEqual(["art", "curtain", "door", "window"]);
+    ).toEqual(["art", "balcony", "curtain", "door", "wallShelf", "window"]);
   });
   it("returns null for an impossible fit and finds space away from a blocked wall", () => {
     const i = createItem("door", 100, 5);

@@ -1,4 +1,35 @@
 export type Kind =
+  | "squareDining"
+  | "eggDining"
+  | "softDining"
+  | "roundDining"
+  | "wingChair"
+  | "swivelChair"
+  | "barrelChair"
+  | "recliner"
+  | "chester"
+  | "moduleSofa"
+  | "tuxSofa"
+  | "cornerRight"
+  | "roundCoffee"
+  | "nesting"
+  | "console"
+  | "bench"
+  | "stoolBar"
+  | "bunk"
+  | "singleBed"
+  | "upholsteredBed"
+  | "dresser"
+  | "mediaWall"
+  | "island"
+  | "shoe"
+  | "wallShelf"
+  | "floorMirror"
+  | "roundRug"
+  | "runner"
+  | "ficus"
+  | "arcLamp"
+  | "balcony"
   | "sofa"
   | "sectional"
   | "armchair"
@@ -34,6 +65,7 @@ export type Kind =
   | "roundTable"
   | "loveseat";
 export type Point = { x: number; y: number };
+export type Part = { key: string; label: string; color: string };
 export type Item = Point & {
   id: string;
   kind: Kind;
@@ -46,6 +78,9 @@ export type Item = Point & {
   color: string;
   doors: number;
   counter: string;
+  parts?: Record<string, string>;
+  topMaterial?: "oak" | "walnut" | "porcelain" | "travertine";
+  legMaterial?: "oak" | "walnut" | "metal";
   locked?: boolean;
   decor?: boolean;
 };
@@ -55,11 +90,11 @@ export type Room = Point & {
   points: Point[];
   height: number;
   floor: string;
-  finish?: "tile";
+  finish?: "tile" | "laminate" | "herringbone" | "stone";
   wall: string;
   items: Item[];
 };
-export type Project = { name: string; rooms: Room[] };
+export type Project = { name: string; rooms: Room[]; staged?: Item[] };
 // All measurements in cm. x right, y down (Three +Z), h up (Three Y).
 // Local points & item centers relative to room origin. Item angle in degrees clockwise.
 // Item.base = elevation from floor. Wall items' back edge is flush to room boundary.

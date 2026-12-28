@@ -3,11 +3,8 @@ import type { Item } from "../types";
 import { Builder, tint } from "./builder";
 import type { V } from "./builder";
 
-export const walnut = "#946442";
-export const oak = "#c3986a";
-export const ink = "#302c28";
-export const brass = "#b5905a";
-export const linen = "#f3eada";
+import { modelColors } from "../modelParts";
+export { walnut, oak, ink, brass, linen } from "../modelParts";
 
 export function pillow(b: Builder, at: V, size: V, angle: V, color: string) {
   const [w, h, d] = size;
@@ -29,7 +26,13 @@ export function pillow(b: Builder, at: V, size: V, angle: V, color: string) {
   });
 }
 
-function throwBlanket(b: Builder, x: number, z: number, color: string) {
+function throwBlanket(
+  b: Builder,
+  x: number,
+  z: number,
+  color: string,
+  trim: string,
+) {
   const columns = 40;
   const verts: number[] = [],
     faces: number[] = [];
@@ -97,7 +100,7 @@ function throwBlanket(b: Builder, x: number, z: number, color: string) {
           stripePoint(i),
           stripePoint(i + 1),
           row === 12.8 ? 0.56 : 0.27,
-          linen,
+          trim,
           "weave",
           undefined,
           5,
@@ -112,7 +115,8 @@ function throwBlanket(b: Builder, x: number, z: number, color: string) {
 }
 
 export function sofa(b: Builder, item: Item) {
-  const chaise = item.kind === "sectional";
+  const p = modelColors(item);
+  const chaise = item.kind === "sectional" || item.kind === "cornerRight";
   const short = item.kind === "loveseat";
   const w = chaise ? 270 : short ? 162 : 226;
   const d = chaise ? 170 : 92;
@@ -129,12 +133,12 @@ export function sofa(b: Builder, item: Item) {
   for (const i of [-1, 1]) {
     const x = i * (w / 2 - 10);
     for (const z of [rear + 9, front - 10]) {
-      b.tube([x, 0, z], [x, 11, z], 2.8, walnut, "oak", 3.8);
+      b.tube([x, 0, z], [x, 11, z], 2.8, p.legs, "oak", 3.8);
     }
     b.box(
       [i * (w / 2 - arm / 2), 34, middle - 0.4],
       [arm, 51, depth - 1],
-      c,
+      p.arms,
       5,
       "weave",
     );
@@ -155,7 +159,7 @@ export function sofa(b: Builder, item: Item) {
   );
   if (chaise) {
     for (const x of [x0 + 12, split - 10])
-      b.tube([x, 0, d / 2 - 11], [x, 11, d / 2 - 11], 3, walnut, "oak", 4);
+      b.tube([x, 0, d / 2 - 11], [x, 11, d / 2 - 11], 3, p.legs, "oak", 4);
     b.box(
       [x0 + w * 0.18, 15.5, (d / 2 + front) / 2 - 3],
       [w * 0.36, 15, d - depth + 6],
@@ -177,7 +181,7 @@ export function sofa(b: Builder, item: Item) {
     b.box(
       [center, 32.6, seatFront - seatDepth / 2 - 1.4],
       [right - left - 2.2, 19, seatDepth - 1.8],
-      tint(c, 1.02),
+      tint(p.seat, 1.02),
       6.2,
       "weave",
       undefined,
@@ -186,7 +190,7 @@ export function sofa(b: Builder, item: Item) {
     b.box(
       [center, 62.2, rear + 22],
       [right - left - 2.7, 42, 19],
-      c,
+      p.back,
       7.8,
       "weave",
       [-0.16, 0, 0],
@@ -198,7 +202,7 @@ export function sofa(b: Builder, item: Item) {
     [x0 + 38, 58, rear + 43],
     [37, 36, 13],
     [-0.24, 0.29, 0.17],
-    "#acae8a",
+    p.pillow1,
   );
   if (!short)
     pillow(
@@ -206,42 +210,45 @@ export function sofa(b: Builder, item: Item) {
       [x0 + 64, 53, rear + 51],
       [36, 21, 12],
       [-0.28, 0.15, -0.06],
-      linen,
+      p.pillow2,
     );
   pillow(
     b,
     [-x0 - 39, 57, rear + 41],
     [38, 34, 13],
     [-0.19, -0.19, -0.21],
-    "#b37854",
+    short ? p.pillow2 : p.pillow3,
   );
   if (!short) {
     // Folded knitting draped over the seat. Width varies slightly at the fringe.
     const start = chaise ? x0 + 30 : -x0 - 87;
     const z = chaise ? d / 2 : front;
-    const color = chaise ? "#d7b999" : "#c3a489";
-    throwBlanket(b, start, z + 0.1, color);
+    throwBlanket(b, start, z + 0.1, p.throw, p.trim);
   }
 }
 
-export function armchair(b: Builder, color: string) {
+export function armchair(b: Builder, item: Item) {
+  const p = modelColors(item),
+    color = item.color;
   // Exposed angular oak frame with a reclined upholstered sling and deep seat.
   for (const i of [-1, 1]) {
     const x = i * 34;
-    b.box([x, 28, 25], [4.5, 58, 5.2], walnut, 1, "oak", [-0.18, 0, 0]);
-    b.box([x, 37, -26], [4.5, 80, 5.2], walnut, 1, "oak", [-0.39, 0, 0]);
-    b.box([x, 54, -2], [7, 4.8, 71], oak, 2.1, "oak", [-0.055, 0, 0]);
-    b.box([x, 25, -2], [4.5, 7.5, 63], walnut, 1, "oak", [-0.14, 0, 0]);
-    b.tube([x + i * 2.1, 25, 26], [x + i * 2.6, 25, 26], 0.95, brass, "metal");
+    b.box([x, 28, 25], [4.5, 58, 5.2], p.frame, 1, "oak", [-0.18, 0, 0]);
+    b.box([x, 37, -26], [4.5, 80, 5.2], p.frame, 1, "oak", [-0.39, 0, 0]);
+    b.box([x, 54, -2], [7, 4.8, 71], p.arms, 2.1, "oak", [-0.055, 0, 0]);
+    b.box([x, 25, -2], [4.5, 7.5, 63], p.frame, 1, "oak", [-0.14, 0, 0]);
+    b.tube([x + i * 2.1, 25, 26], [x + i * 2.6, 25, 26], 0.95, p.pins, "metal");
   }
-  b.box([0, 25, -3], [65, 4, 62], walnut, 1.9, "oak", [-0.09, 0, 0]);
-  b.box([0, 50, -31], [65, 56, 5], walnut, 2, "oak", [-0.32, 0, 0]);
+  b.box([0, 25, -3], [65, 4, 62], p.frame, 1.9, "oak", [-0.09, 0, 0]);
+  b.box([0, 50, -31], [65, 56, 5], p.frame, 2, "oak", [-0.32, 0, 0]);
   b.box([0, 34, 6], [62, 17, 61], color, 6.8, "weave", [-0.085, 0, 0], 1.4);
-  b.box([0, 57, -23], [62, 51, 18], color, 7.5, "weave", [-0.31, 0, 0], 1.8);
-  pillow(b, [2, 50, -7], [44, 19, 12], [-0.14, -0.06, -0.05], "#ead9bd");
+  b.box([0, 57, -23], [62, 51, 18], p.back, 7.5, "weave", [-0.31, 0, 0], 1.8);
+  pillow(b, [2, 50, -7], [44, 19, 12], [-0.14, -0.06, -0.05], p.pillow1);
 }
 
-export function pouf(b: Builder, color: string) {
+export function pouf(b: Builder, item: Item) {
+  const p = modelColors(item),
+    color = item.color;
   b.lathe(
     [0, 0, 0],
     [
@@ -250,7 +257,7 @@ export function pouf(b: Builder, color: string) {
       [23, 4],
       [0, 4],
     ],
-    walnut,
+    p.base,
     "oak",
   );
   b.lathe(
@@ -281,42 +288,49 @@ export function pouf(b: Builder, color: string) {
       [13, 40],
       [0, 40],
     ],
-    color,
+    p.seat,
     "weave",
   );
 }
 
 export function bed(b: Builder, item: Item) {
-  const c = item.color;
+  const c = item.color,
+    p = modelColors(item);
   const single = item.w < 125;
   const w = single ? 94 : 164;
-  b.box([0, 9, 0], [w - 13, 18, 192], walnut, 1, "oak");
+  b.box([0, 9, 0], [w - 13, 18, 192], p.base, 1, "oak");
   b.box([0, 22, 0], [w + 7, 24, 207], c, 5, "weave");
-  b.box([0, 51, -102], [w + 10, 101, 14], c, 5, "weave");
+  b.box([0, 51, -102], [w + 10, 101, 14], p.head, 5, "weave");
   for (let j = 0; j < (single ? 5 : 9); j++) {
     const n = single ? 5 : 9;
     b.box(
       [-w / 2 + ((j + 0.5) * w) / n, 72, -95],
       [w / n - 0.6, 58, 6],
-      c,
+      p.head,
       2.9,
       "weave",
     );
   }
-  b.box([0, 42, 4], [w, 21, 197], linen, 5, "weave");
+  b.box([0, 42, 4], [w, 21, 197], p.mattress, 5, "weave");
   for (const i of single ? [0] : [-1, 1]) {
-    pillow(b, [i * 39, 64, -66], [70, 45, 15], [-1.08, 0, 0], linen);
+    pillow(
+      b,
+      [i * 39, 64, -66],
+      [70, 45, 15],
+      [-1.08, 0, 0],
+      i === 1 ? p.pillow2 : p.pillow1,
+    );
     pillow(
       b,
       [i * 36, 60, -43],
       [52, 31, 13],
       [-1.13, i * 0.07, 0.05],
-      i === -1 ? "#b7a588" : "#b2ae94",
+      i === 1 ? p.cushion2 : p.cushion1,
     );
   }
-  b.box([0, 52, 41], [w + 8, 17, 136], "#ebe1d0", 7.9, "weave", undefined, 1.9);
-  b.box([0, 61, -18], [w + 8, 7, 27], "#f6efdf", 3.4, "weave");
-  b.box([0, 62, 72], [w + 10, 5, 45], tint(c, 0.72), 2.4, "weave");
+  b.box([0, 52, 41], [w + 8, 17, 136], p.duvet, 7.9, "weave", undefined, 1.9);
+  b.box([0, 61, -18], [w + 8, 7, 27], p.sheet, 3.4, "weave");
+  b.box([0, 62, 72], [w + 10, 5, 45], tint(p.throw, 0.72), 2.4, "weave");
   for (const z of [52, 55, 88, 91])
-    b.box([0, 64.6, z], [w + 6, 0.2, 0.7], linen);
+    b.box([0, 64.6, z], [w + 6, 0.2, 0.7], p.trim);
 }

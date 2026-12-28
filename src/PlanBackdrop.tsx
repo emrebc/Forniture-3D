@@ -43,7 +43,7 @@ export default function PlanBackdrop({
               strokeLinejoin="round"
             />
             {r.items
-              .filter((item) => item.kind !== "door")
+              .filter((item) => item.kind !== "door" && item.kind !== "balcony")
               .map((item) => (
                 <polygon
                   key={item.id}

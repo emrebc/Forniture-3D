@@ -49,8 +49,9 @@ export function startDoor(
   room: Room,
   index: number,
   existing?: Item,
+  kind: "door" | "balcony" = "door",
 ): DoorState {
-  const item = existing ?? createItem("door");
+  const item = existing ?? createItem(kind);
   if (!room.points[index]) index = 0;
   let offset = 0;
   if (existing) {

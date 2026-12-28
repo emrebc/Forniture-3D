@@ -1,3 +1,4 @@
+import { floorPattern, floorSpec } from "./floors";
 import type { Cut } from "./section";
 import * as T from "three";
 import { Daylight } from "./daylight";
@@ -53,86 +54,20 @@ export function remove(obj: T.Object3D) {
     }
   });
 }
-function boardTexture() {
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = 1536;
-  const g = cv.getContext("2d")!;
-  let seed = 115;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-  g.fillStyle = "#b6b0a6";
-  g.fillRect(0, 0, 1536, 1536);
-  for (let row = 0; row < 24; row++) {
-    let start = -Math.floor(rand() * 512);
-    for (let k = 0; k < 4; k++) {
-      const x = start + 512 * k,
-        y = row * 64,
-        v = 87 + rand() * 11;
-      g.fillStyle = "hsl(35 14% " + v + "%)";
-      g.fillRect(x, y, 511, 63);
-      g.save();
-      g.beginPath();
-      g.rect(x, y, 511, 63);
-      g.clip();
-      for (let z = 0; z < 65; z++) {
-        let cy = y + rand() * 64;
-        g.beginPath();
-        g.moveTo(x, cy);
-        g.bezierCurveTo(
-          x + 200,
-          cy + 12 * rand() - 6,
-          x + 340,
-          cy - 8 * rand(),
-          x + 512,
-          cy + 4 * rand(),
-        );
-        g.strokeStyle =
-          rand() > 0.37
-            ? "rgba(128,84,33," + rand() * 0.073 + ")"
-            : "#ffffff40";
-        g.lineWidth = rand() * 2;
-        g.stroke();
-      }
-      g.restore();
-    }
-  }
-  const map = new T.CanvasTexture(cv);
+const floorMaps = new Map<Room["finish"], T.CanvasTexture>();
+function floorMap(finish: Room["finish"]) {
+  const existing = floorMaps.get(finish);
+  if (existing) return existing;
+  const map = new T.CanvasTexture(floorPattern(finish));
   map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.repeat.set(1 / 425, 1 / 425);
+  const { side } = floorSpec(finish);
+  map.repeat.set(1 / side, 1 / side);
   map.anisotropy = 4;
   map.colorSpace = T.SRGBColorSpace;
   map.userData.shared = true;
+  floorMaps.set(finish, map);
   return map;
 }
-function tileTexture() {
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = 768;
-  const g = cv.getContext("2d")!;
-  let seed = 29;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  g.fillStyle = "#ada99f";
-  g.fillRect(0, 0, 768, 768);
-  for (let x = 0; x < 4; x++)
-    for (let y = 0; y < 4; y++) {
-      const value = Math.floor(234 + rand() * 11);
-      g.fillStyle = "rgb(" + value + " " + value + " " + value + ")";
-      g.fillRect(192 * x + 0.7, 192 * y + 0.7, 190.6, 190.6);
-    }
-  for (let k = 0; k < 34000; k++) {
-    g.fillStyle = rand() > 0.55 ? "#8c807508" : "#fffefa35";
-    g.fillRect(rand() * 768, rand() * 768, rand() * 3 + 0.5, rand() * 2 + 0.5);
-  }
-  const map = new T.CanvasTexture(cv);
-  map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.repeat.set(1 / 240, 1 / 240);
-  map.anisotropy = 4;
-  map.colorSpace = T.SRGBColorSpace;
-  map.userData.shared = true;
-  return map;
-}
-let boards: T.Texture, tiles: T.Texture;
 export function roomShape(r: Room, all: boolean, cuts?: (Cut | null)[]) {
   const obj = new T.Group();
   const ps = r.points.map((p) => new T.Vector2(p.x, -p.y)),
@@ -147,12 +82,9 @@ export function roomShape(r: Room, all: boolean, cuts?: (Cut | null)[]) {
   const flooring = new T.Mesh(
     new T.ShapeGeometry(shape),
     new T.MeshStandardMaterial({
-      map:
-        r.finish === "tile"
-          ? (tiles ??= tileTexture())
-          : (boards ??= boardTexture()),
+      map: floorMap(r.finish),
       color: r.floor,
-      roughness: 0.92,
+      roughness: floorSpec(r.finish).roughness,
     }),
   );
   const day = new Daylight();

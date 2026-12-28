@@ -1,3 +1,6 @@
+import { floorPattern, floorSpec } from "./floors";
+import { modelColors } from "./modelParts";
+import { isRug } from "./geometry";
 import { area, bounds, footprint } from "./geometry";
 
 import type { Room, Point, Item } from "./types";
@@ -9,38 +12,32 @@ export function planFloor(g: Canvas, r: Room, pts: Point[], s: number) {
   g.beginPath();
   pts.forEach(({ x, y }, j) => (j ? g.lineTo(x, y) : g.moveTo(x, y)));
   g.closePath();
-  // Opaque base keeps the editor dot grid off the floors.
-  g.fillStyle = "#fffefa";
-  g.fill();
-  g.fillStyle = r.floor + "65";
+  g.fillStyle = r.floor;
   g.fill();
   g.clip();
-  // A thin recessed lip adds separation from the cut wall.
-  g.strokeStyle = "#5b45340e";
+  const source = floorPattern(
+    r.finish,
+    floorSpec(r.finish).side * s * g.getTransform().a,
+  );
+  const pattern = g.createPattern(source, "repeat");
+  if (pattern) {
+    const pitch = (floorSpec(r.finish).side * s) / source.width;
+    pattern.setTransform(
+      new DOMMatrix()
+        .translate(pts[0].x - r.points[0].x * s, pts[0].y - r.points[0].y * s)
+        .scale(pitch),
+    );
+    g.globalCompositeOperation = "multiply";
+    g.fillStyle = pattern;
+    g.fill();
+    g.globalCompositeOperation = "source-over";
+  }
+  // Keep text, furniture and dimensions legible on the dark wood swatches.
+  g.fillStyle = "#fffefa55";
+  g.fill();
+  g.strokeStyle = "#5b453410";
   g.lineWidth = Math.min(28, 22 * s);
   g.stroke();
-  const frame = bounds(pts);
-  const tile = r.finish === "tile";
-  const pitch = (tile ? 60 : 20) * s;
-  if (pitch > 6 && frame.w + frame.d < 240 * pitch) {
-    g.beginPath();
-    for (let row = 0; row * pitch < frame.d; row++) {
-      const y = frame.minY + row * pitch;
-      g.moveTo(frame.minX, y);
-      g.lineTo(frame.maxX, y);
-      for (
-        let x = frame.minX + (tile ? 0 : (row * 2.7) % 6) * pitch;
-        x < frame.maxX;
-        x += (tile ? 1 : 6) * pitch
-      ) {
-        g.moveTo(x, y);
-        g.lineTo(x, y + pitch);
-      }
-    }
-    g.strokeStyle = tile ? "#65544223" : "#65544211";
-    g.lineWidth = 0.65;
-    g.stroke();
-  }
   g.restore();
 }
 
@@ -84,7 +81,7 @@ function openFloor(r: Room, s: number) {
   }
   paint(r.points, true);
   for (const i of r.items) {
-    if (i.kind === "rug" || i.kind === "beam") continue;
+    if (isRug(i.kind) || i.kind === "beam") continue;
     const points = footprint(i);
     paint(points, false);
     if (i.kind === "door") {
@@ -255,10 +252,10 @@ export function roomBadge(
 // matching the +Z orientation of the parametric 3D furniture.
 export function furniture(g: Canvas, i: Item, s: number) {
   const { w, d, color: c } = i;
+  const p = modelColors(i);
   g.translate(-w / 2, -d / 2);
   const ink = "#473b3199",
-    detail = "#48322565",
-    milk = "#faf5e9";
+    detail = "#48322565";
   g.lineWidth = Math.max(0.58, Math.min(1.3, 0.47 + 0.4 * s)) / s;
   g.lineJoin = "round";
   let shadow =
@@ -318,7 +315,7 @@ export function furniture(g: Canvas, i: Item, s: number) {
   const arrangement = (x: number, y: number, r: number) => {
     const a = (r * Math.min(w, d)) / w,
       b = (r * Math.min(w, d)) / d;
-    oval(x, y, a, b, "#e8ddc6");
+    oval(x, y, a, b, p.vase ?? p.holder ?? "#e8ddc6");
     for (let j = 0; j < 7; j++) {
       const v = j * 2.4;
       oval(
@@ -326,97 +323,173 @@ export function furniture(g: Canvas, i: Item, s: number) {
         y + Math.sin(v) * b * 0.55,
         a * 0.56,
         b * 0.55,
-        j % 2 ? "#778269" : "#455b40",
+        j % 2
+          ? (p.leaves ?? p.brush ?? "#778269")
+          : (p.branches ?? p.caps ?? "#455b40"),
         "",
       );
     }
-    oval(x, y, a * 0.52, b * 0.52, "#fff9e9", "");
+    oval(x, y, a * 0.52, b * 0.52, p.vase ?? p.holder ?? "#fff9e9", "");
   };
   switch (i.kind) {
+    case "barrelChair":
+    case "swivelChair": {
+      const swivel = i.kind === "swivelChair";
+      oval(0.5, 0.5, 0.49, 0.49, c);
+      oval(0.5, 0.57, 0.405, 0.404, p.seat);
+      g.beginPath();
+      g.ellipse(0.5 * w, 0.5 * d, 0.43 * w, 0.43 * d, 0, Math.PI, Math.PI * 2);
+      g.lineWidth = Math.min(w, d) * 0.127;
+      g.strokeStyle = p.back;
+      g.stroke();
+      g.lineWidth = 1 / s;
+      for (const x of [0.07, 0.93])
+        rect(x - 0.068, 0.25, 0.136, swivel ? 0.345 : 0.462, p.arms, 0.48);
+      rect(0.262, 0.24, 0.476, 0.165, p.pillow1, 0.36);
+      break;
+    }
+    case "recliner":
+      rect(0.11, 0.02, 0.78, 0.55, c, 0.16);
+      rect(0.16, 0.565, 0.68, 0.31, p.foot, 0.14);
+      rect(0.16, 0.881, 0.68, 0.11, p.foot, 0.255);
+      rect(0.148, 0.175, 0.704, 0.394, p.seat, 0.163);
+      rect(0.127, 0.014, 0.746, 0.243, p.back, 0.22);
+      rect(0.145, 0.06, 0.71, 0.124, p.head, 0.28);
+      for (const x of [0.012, 0.808]) rect(x, 0.195, 0.18, 0.396, p.arms, 0.4);
+      break;
     case "sofa":
     case "loveseat":
     case "sectional":
+    case "cornerRight":
+    case "chester":
+    case "moduleSofa":
+    case "tuxSofa":
+    case "wingChair":
     case "armchair": {
-      const chaise = i.kind === "sectional",
-        arm = i.kind === "armchair";
+      if (i.kind === "cornerRight") {
+        g.translate(w, 0);
+        g.scale(-1, 1);
+      }
+      const chaise = i.kind === "sectional" || i.kind === "cornerRight";
+      const arm = i.kind === "armchair" || i.kind === "wingChair";
+      const chester = i.kind === "chester";
       const depth = chaise ? 0.53 : 1;
-      const n = arm ? 1 : i.kind === "loveseat" ? 2 : 3;
-      const inset = arm ? 0.136 : 0.063;
+      const n = arm
+        ? 1
+        : i.kind === "loveseat"
+          ? 2
+          : i.kind === "moduleSofa"
+            ? 4
+            : 3;
+      const inset = arm
+        ? 0.136
+        : chester
+          ? 0.12
+          : i.kind === "tuxSofa"
+            ? 0.048
+            : 0.063;
       rect(0, 0, 1, depth, c, 0.085);
       if (chaise) rect(0, 0.27, 0.36, 0.73, c, 0.07);
       for (let j = 0; j < n; j++) {
         const x =
           chaise && j > 0
-            ? 0.36 + ((1 - 0.36 - inset) * (j - 1)) / 2
+            ? 0.36 + ((0.64 - inset) * (j - 1)) / 2
             : inset + ((1 - 2 * inset) * j) / n;
         const width = chaise
           ? j
-            ? (1 - 0.36 - inset) / 2
+            ? (0.64 - inset) / 2
             : 0.36 - inset
           : (1 - 2 * inset) / n;
         const end = chaise && !j ? 1 : depth;
-        rect(x, 0.22 * depth, width, end - 0.23 * depth, c, 0.088);
+        rect(x, 0.22 * depth, width, end - 0.23 * depth, p.seat ?? c, 0.088);
         rect(
           x,
           0.22 * depth,
           width,
           end - 0.23 * depth,
-          "#ffffff35",
+          "#ffffff24",
           0.088,
           "",
         );
-        rect(x, 0.055 * depth, width, 0.235 * depth, c, 0.215);
-        rect(x, 0.055 * depth, width, 0.235 * depth, "#fffefc25", 0.215, "");
+        if (!chester)
+          rect(x, 0.055 * depth, width, 0.235 * depth, p.back, 0.215);
       }
-      for (const x of [0, 1 - inset])
-        rect(x, 0.012 * depth, inset, depth * 0.96, c, 0.29);
-      if (!arm) {
-        for (const x of [0.18, 0.82]) {
+      if (chester) {
+        rect(inset, 0.025, 1 - 2 * inset, 0.22, p.back, 0.35);
+        for (let j = 0; j < 13; j++)
+          oval(0.154 + j * 0.058, 0.18, 0.007, 0.017, p.buttons, detail);
+      }
+      for (const x of [0, 1 - inset]) {
+        rect(x, 0.012 * depth, inset, depth * 0.96, p.arms, 0.29);
+        if (i.kind === "wingChair") rect(x, 0.01, inset, 0.351, p.wings, 0.36);
+      }
+      if (arm) rect(0.225, 0.341, 0.55, 0.16, p.pillow1, 0.24);
+      else {
+        const pillows = p.pillow3 ? [0.153, 0.27, 0.84] : [0.18, 0.82];
+        pillows.forEach((x, k) => {
           g.save();
-          g.translate(w * x, d * depth * 0.4);
-          g.rotate(x < 0.5 ? 0.33 : -0.33);
+          g.translate(
+            w * x,
+            d * depth * (k === 1 && p.pillow3 ? 0.553 : 0.418),
+          );
+          g.rotate(k === 1 && p.pillow3 ? 0.05 : x < 0.5 ? 0.3 : -0.3);
           rect(
             -0.072,
             -0.095 * depth,
             0.144,
             0.19 * depth,
-            x < 0.5 ? "#b7b998" : "#c88860",
+            p["pillow" + (k + 1)],
             0.25,
             detail,
           );
           g.restore();
+        });
+        if (p.throw) {
+          const x = chaise ? 0.109 : 0.619;
+          rect(x, 1 - 0.43 * depth, 0.18, 0.43 * depth, p.throw, 0.06, detail);
+          for (const v of [0.06, 0.1])
+            seg(x, 1 - v * depth, x + 0.18, 1 - v * depth, p.trim);
         }
       }
       break;
     }
     case "bed": {
       rect(0, 0, 1, 1, c, 0.042);
-      rect(0.024, 0.065, 0.952, 0.91, milk, 0.055);
+      rect(0.024, 0.065, 0.952, 0.91, p.mattress, 0.055);
+      rect(0, 0, 1, 0.068, p.head, 0.25);
       const n = w >= 125 ? 2 : 1;
       for (let k = 0; k < n; k++) {
         const x = (k + 0.5) / n;
-        rect(x - 0.42 / n, 0.102, 0.84 / n, 0.198, "#fffdf8", 0.19, detail);
+        rect(
+          x - 0.42 / n,
+          0.102,
+          0.84 / n,
+          0.198,
+          k ? p.pillow2 : p.pillow1,
+          0.19,
+          detail,
+        );
         rect(
           x - 0.33 / n,
           0.228,
           0.66 / n,
           0.13,
-          k ? "#bab69d" : "#c5ad91",
+          k ? p.cushion2 : p.cushion1,
           0.15,
           detail,
         );
       }
-      rect(0.005, 0.35, 0.99, 0.647, "#eee3d1", 0.047);
-      rect(0.005, 0.344, 0.99, 0.123, "#fcf6ed", 0.18, detail);
-      rect(0.006, 0.745, 0.988, 0.188, c, 0.048);
-      seg(0.01, 0.77, 0.99, 0.77, milk);
-      seg(0.01, 0.906, 0.99, 0.906, milk);
+      rect(0.005, 0.35, 0.99, 0.647, p.duvet, 0.047);
+      rect(0.005, 0.344, 0.99, 0.123, p.sheet, 0.18, detail);
+      rect(0.006, 0.745, 0.988, 0.188, p.throw, 0.048);
+      seg(0.01, 0.77, 0.99, 0.77, p.trim);
+      seg(0.01, 0.906, 0.99, 0.906, p.trim);
       break;
     }
     case "rug": {
       rect(0, 0, 1, 1, c, 0.006, detail);
       rect(0.028, 0.035, 0.944, 0.93, "#fffdf638", 0, detail);
-      rect(0.042, 0.056, 0.916, 0.888, "", 0, "#564c3829");
+      rect(0.042, 0.056, 0.916, 0.888, "", 0, i.parts?.border ?? "#564c3829");
       if (s > 0.36) {
         const nx = Math.max(1, Math.min(12, Math.round(w / 43))),
           ny = Math.max(1, Math.min(12, Math.round(d / 43)));
@@ -433,7 +506,7 @@ export function furniture(g: Canvas, i: Item, s: number) {
             g.lineTo(x, y - dy * 0.46);
             g.closePath();
           }
-        g.strokeStyle = "#5e462824";
+        g.strokeStyle = i.parts?.pattern ?? "#5e462824";
         g.stroke();
       }
       break;
@@ -446,58 +519,27 @@ export function furniture(g: Canvas, i: Item, s: number) {
       const counter = ["kitchen", "sinkUnit", "hobUnit"].includes(i.kind);
       rect(0, 0, 1, 1, c, 0);
       const n = i.doors;
+      if (!n) rect(0, 0.815, 1, 0.185, p.doors, 0);
       for (let k = 0; k < n; k++) {
-        rect(k / n, 0, 1 / n, 1, "#ffffff14", 0, detail);
-        rect((k + 0.33) / n, 0.883, 0.34 / n, 0.056, "#574738", 0.38, "");
+        rect(k / n, 0, 1 / n, 1, p.doors, 0, detail);
+        rect((k + 0.33) / n, 0.883, 0.34 / n, 0.056, p.handles, 0.38, "");
       }
-      if (counter) rect(0, 0, 1, n ? 0.815 : 1, i.counter, 0.015, detail);
+      if (counter) rect(0, 0, 1, 0.815, i.counter, 0.015, detail);
+      else if (i.parts?.top) rect(0, 0, 1, 0.815, p.top, 0, detail);
       if (i.kind === "sinkUnit") {
-        rect(0.215, 0.11, 0.57, 0.64, "#c2cfcc", 0.14);
-        rect(0.246, 0.161, 0.508, 0.536, "#a5b3b1", 0.09, detail);
-        oval(0.5, 0.535, 0.029, 0.056, "#eeebe3", detail);
-        rect(0.479, 0.052, 0.042, 0.322, "#f8f6f0", 0.39);
+        rect(0.215, 0.11, 0.57, 0.64, p.rim, 0.14);
+        rect(0.246, 0.161, 0.508, 0.536, p.sink, 0.09, detail);
+        oval(0.5, 0.535, 0.029, 0.056, p.drain, detail);
+        rect(0.479, 0.052, 0.042, 0.322, p.tap, 0.39);
       }
       if (i.kind === "hobUnit") {
-        rect(0.23, 0.037, 0.54, 0.75, "#333534", 0.06);
+        rect(0.23, 0.037, 0.54, 0.75, p.hob, 0.06);
         for (const x of [0.377, 0.624])
           for (const y of [0.235, 0.576]) {
             const radius = (x - 0.5) * (y - 0.4) > 0 ? 0.075 : 0.063;
-            oval(x, y, radius, Math.min(0.15, (radius * w) / d), "", "#c3c8c5");
+            oval(x, y, radius, Math.min(0.15, (radius * w) / d), "", p.rings);
           }
       }
-      break;
-    }
-    case "ovalDining":
-    case "dining": {
-      const curved = i.kind === "ovalDining";
-      for (const j of [-1, 0, 1]) {
-        for (const side of [-1, 1]) {
-          g.save();
-          g.translate(
-            (0.5 + j * 0.315) * w,
-            (0.5 + side * (curved && j ? 0.28 : 0.353)) * d,
-          );
-          g.rotate((side > 0 ? Math.PI : 0) - (curved ? side * j * 0.29 : 0));
-          shadow = s > 0.32;
-          rect(-0.104, -0.14, 0.208, 0.273, "#f3eada", 0.19);
-          rect(-0.104, -0.14, 0.208, 0.053, c, 0.31);
-          g.restore();
-        }
-      }
-      shadow = s > 0.32;
-      if (curved) {
-        oval(0.5, 0.5, 0.495, 0.301, c);
-        oval(0.5, 0.5, 0.478, 0.284, "#fff7e819", "#fff7df61");
-        for (const j of [-1, 0, 1]) {
-          for (const side of [-1, 1]) {
-            const x = 0.5 + j * 0.254,
-              y = 0.5 + side * (j ? 0.133 : 0.173);
-            oval(x, y, 0.061, 0.071, milk, detail);
-            rect(x - 0.016, y - 0.04, 0.032, 0.08, "#888f78", 0, "");
-          }
-        }
-      } else rect(0.03, 0.21, 0.94, 0.58, c, 0.044);
-      arrangement(0.5, 0.5, 0.05);
       break;
     }
     case "roundTable":
@@ -509,18 +551,18 @@ export function furniture(g: Canvas, i: Item, s: number) {
         const t = (j * 2 * Math.PI) / 5,
           x = 0.5 + 0.457 * Math.cos(t),
           y = 0.5 + 0.457 * Math.sin(t);
-        seg(0.5, 0.5, x, y, "#3e3934");
-        oval(x, y, 0.033, 0.033, "#4a4641");
+        seg(0.5, 0.5, x, y, p.frame);
+        oval(x, y, 0.033, 0.033, p.wheels);
       }
       rect(0.13, 0.122, 0.74, 0.755, c, 0.246);
       rect(0.16, 0.211, 0.68, 0.63, "#ffffff1c", 0.21, "#ffffff21");
-      rect(0.11, 0.029, 0.78, 0.154, c, 0.43);
-      for (const x of [0.035, 0.875])
-        rect(x, 0.26, 0.09, 0.433, "#43413b", 0.4);
+      rect(0.11, 0.029, 0.78, 0.154, p.back, 0.43);
+      for (const x of [0.035, 0.875]) rect(x, 0.26, 0.09, 0.433, p.arms, 0.4);
       break;
     case "chair":
-      rect(0.06, 0.08, 0.88, 0.865, milk, 0.17);
+      rect(0.06, 0.08, 0.88, 0.865, p.seat, 0.17);
       rect(0.025, 0.02, 0.95, 0.163, c, 0.27);
+      rect(0.09, 0.073, 0.82, 0.117, p.back, 0.2);
       break;
     case "workstation":
     case "vanity":
@@ -531,24 +573,25 @@ export function furniture(g: Canvas, i: Item, s: number) {
       rect(0, 0, 1, 1, c, 0.055);
       rect(0.029, 0.05, 0.942, 0.9, "#fff6e414", 0.048, "#fff8e657");
       if (i.kind === "workstation") {
-        rect(0.426, 0.108, 0.148, 0.25, "#676964", 0.09);
-        rect(0.27, 0.173, 0.46, 0.104, "#202525", 0.23);
-        rect(0.346, 0.605, 0.31, 0.241, "#e6e7e1", 0.135);
+        rect(0.426, 0.108, 0.148, 0.25, p.trim, 0.09);
+        rect(0.27, 0.173, 0.46, 0.104, p.monitor, 0.23);
+        rect(0.28, 0.45, 0.51, 0.454, p.mat, 0.06);
+        rect(0.346, 0.605, 0.31, 0.241, p.keys, 0.135, p.keyboard);
         if (w * s > 62) {
           for (const y of [0.668, 0.728, 0.788])
-            seg(0.369, y, 0.632, y, "#64656880");
+            seg(0.369, y, 0.632, y, p.keyboard);
         }
-        oval(0.734, 0.72, 0.029, 0.086, "#eaece7");
+        oval(0.734, 0.72, 0.029, 0.086, p.mouse);
       } else if (i.kind === "vanity") {
-        rect(0.2, 0.05, 0.6, 0.146, "#efdfbb", 0.34);
-        rect(0.23, 0.089, 0.54, 0.131, "#a5c8d2", 0.32);
-        oval(0.83, 0.55, 0.073, 0.178, "#f0e6d4");
-        oval(0.835, 0.52, 0.035, 0.08, "#be9376");
+        rect(0.2, 0.05, 0.6, 0.146, p.frame, 0.34);
+        rect(0.23, 0.089, 0.54, 0.131, p.glass, 0.32);
+        oval(0.83, 0.55, 0.073, 0.178, p.tray);
+        oval(0.835, 0.52, 0.035, 0.08, p.bottles);
         arrangement(0.13, 0.4, 0.139);
       } else if (i.decor) {
         if (i.kind === "coffee") {
-          rect(0.18, 0.337, 0.212, 0.389, "#616951", 0.043);
-          rect(0.195, 0.304, 0.187, 0.332, "#eee7d8", 0.05);
+          rect(0.18, 0.337, 0.212, 0.389, p.books, 0.043);
+          rect(0.195, 0.304, 0.187, 0.332, p.bookAccent, 0.05);
         }
         arrangement(i.kind === "coffee" ? 0.703 : 0.5, 0.5, 0.16);
       }
@@ -557,21 +600,23 @@ export function furniture(g: Canvas, i: Item, s: number) {
     case "tv":
       rect(0, 0, 1, 1, c);
       if (i.kind === "tv") {
-        for (const x of [0.27, 0.73]) seg(x, 0.19, x, 0.71, "#282925");
-        rect(0.109, 0.341, 0.782, 0.153, "#272927", 0.18);
+        for (const x of [0.27, 0.73]) seg(x, 0.19, x, 0.71, p.stand);
+        rect(0.109, 0.341, 0.782, 0.153, p.frame, 0.18);
+        rect(0.122, 0.423, 0.756, 0.071, p.screen, 0.13);
       } else for (const x of [0.25, 0.5, 0.75]) seg(x, 0, x, 1);
       break;
     case "fridge":
       rect(0, 0, 1, 0.835, i.color, 0.045);
-      rect(0.006, 0.833, 0.988, 0.159, "#c6c9c5", 0.24);
+      rect(0.006, 0.833, 0.988, 0.159, p.doors, 0.24);
       break;
     case "lamp":
     case "pouf":
       oval(0.5, 0.5, 0.5, 0.5, c);
       if (i.kind === "lamp") oval(0.5, 0.5, 0.21, 0.21, "#fff8df");
-      else oval(0.5, 0.5, 0.433, 0.433, "#ffffff12", "#ffffff54");
+      else oval(0.5, 0.5, 0.433, 0.433, p.seat, "#ffffff54");
       break;
     case "plant":
+      oval(0.5, 0.5, 0.23, 0.23, c);
       g.translate(w / 2, d / 2);
       g.scale(w, d);
       g.lineWidth = 0.62 / (s * Math.min(w, d));
@@ -579,17 +624,25 @@ export function furniture(g: Canvas, i: Item, s: number) {
         g.rotate(2.4);
         g.beginPath();
         g.ellipse(0, 0.22, 0.106, j % 2 ? 0.262 : 0.214, 0, 0, Math.PI * 2);
-        paint(["#799268", "#4e6743", "#65835d"][j % 3], "#395633a0");
+        paint(
+          i.parts?.leaves ?? ["#799268", "#4e6743", "#65835d"][j % 3],
+          "#395633a0",
+        );
       }
       break;
     case "window":
     case "curtain":
       rect(0, 0, 1, 1, c, 0.01);
+      rect(0.5, 0, 0.5, 1, p.right, 0.01);
       if (i.kind === "window") {
-        rect(0.02, 0.214, 0.96, 0.414, "#cee3e7", 0, "#677d81");
+        rect(0.02, 0.214, 0.96, 0.414, p.glass, 0, p.frame);
         const n = Math.max(2, Math.min(12, Math.round(w / 63)));
-        for (let j = 1; j < n; j++) seg(j / n, 0.18, j / n, 0.71, "#677d81");
+        for (let j = 1; j < n; j++) seg(j / n, 0.18, j / n, 0.71, p.frame);
       }
+      break;
+    case "art":
+      rect(0, 0, 1, 1, p.frame, 0.05);
+      rect(0.058, 0.23, 0.88, 0.54, c, 0.02);
       break;
     case "column":
       rect(0, 0, 1, 1, c, 0);

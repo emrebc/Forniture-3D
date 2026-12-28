@@ -15,3 +15,11 @@
 ## Deneme senaryoları
 
 Bağımsız değerlendirme ajanları fare, klavye ve Chrome dokunmatik emülasyonu ile çalıştı. Tek dokunmanın açılan özellikler panelinde ikinci bir eyleme dönüşmesi, geçersiz ölçüyle işlemin tamamlanması, üst üste binen etiketler ve dekor yüksekliği bu turlarda düzeltildi. Otomatik testler içinde silme, geri alma, içe aktarma, girintili çizim, temas ve telefon etkileşimlerine ait kontroller bulunur. Test puanları ajan değerlendirmesidir. Gerçek kullanıcı araştırması yapılmadı.
+
+## Ürün çeşitleri ve yüzeyler
+
+[İstikbal’in popüler ürünler sayfası](https://www.istikbal.com.tr/populer-urunler?brand=26&category=2) ve [IKEA modüler kanepeleri](https://www.ikea.com.tr/kategori/moduler-kanepeler) köşeli, ikili, üçlü ve modüler oturma seçeneklerinin belirlenmesine yardımcı oldu. [Kelebek şifonyer ve komodinleri](https://www.kelebek.com/sifonyer?sayfa=1) yatak odası depolama seçenekleri için incelendi. Seçim, mağaza kategorileri ile öne çıkarılan ürün türlerine dayanır. Ülke çapında doğrulanmış bir satış sıralaması kullanılmadı. Uygulamadaki modellerin geometri ve görselleri Forma içinde üretilir.
+
+Laminat tonlarını seçerken [AGT’nin parke renkleri rehberindeki](https://www.agt.com.tr/trend-onerileri/en-cok-tercih-edilen-laminat-parke-renkleri) beyaz meşe, gri meşe ve açık cevizden yararlanıldı. Taş ve fayans seçeneklerinde [VitrA Cardostone](https://www.vitra.com.tr/v/cardostone) koleksiyonunun bej, beyaz, gri ve antrasit tonları örnek alındı. Doku ve RGB değerleri uygulama için hazırlanmış görsel örneklerdir. Gerçek ürün seçiminde malzeme numunesi ve mekân ışığı ayrıca değerlendirilmelidir.
+
+Yarıçap, çap ve yükseklik santimetreyle girilir. Takımlar bütün olarak ölçeklenir. Dış sınır, nominal modelin tüm köşelerine 24 yönden çizilen destek doğrularından hesaplanır. Tabla, ayak ve sandalye kaplamaları aynı geometriyi kullanır. Çalışma alanı ise model kimliğini korur ve geçersiz bir bırakma işleminde kaydı silmez.

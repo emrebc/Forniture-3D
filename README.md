@@ -21,7 +21,7 @@ Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL
 
 - Yerel uygulama adresinin sonuna `?plan=110&view=2d` veya `?plan=110&view=3d` eklediğinizde doğrudan aynı kayıtlı dairenin ilgili görünümü açılır. `npm run portable` ayrıca bu daireyle açılan `dist/Forma-110.html` dosyasını üretir.
 - **Tüm ev → 3B Görünüm** ekranında sağ üstteki kesit düğmesiyle iç duvarları alçaltıp yükseltebilirsiniz. Kesit görünümünde ortak kapı açıklıkları korunur. Tek odada duvarlar normal yüksekliğinde görünür.
-- **Yüzeyler** panelinde parke veya 60 × 60 cm seramik seçebilirsiniz. Mutfak ve gardırop köşelerinde kapak sayısını sıfır yaparak kör köşe oluşturabilirsiniz. İki kolun kapak sayıları ayrı ayrı değiştirilebilir.
+- **Yüzeyler** panelinde ahşap parke, laminat, balıksırtı, seramik veya taş seçebilirsiniz. Mutfak ve gardırop köşelerinde kapak sayısını sıfır yaparak kör köşe oluşturabilirsiniz. İki kolun kapak sayıları ayrı ayrı değiştirilebilir.
 - **Dışa aktar** menüsü, ekrandaki görünümü PNG veya bütün daireyi düzenlenebilir JSON dosyası olarak kaydeder. Dosya içe aktarıldığında birden fazla oda varsa tam kat planı açılır.
 
 ![110 metrekarelik eşyalı dairenin kesit görünümü](docs/daire.png)
@@ -33,8 +33,20 @@ Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL
 3. **Kapı ekle** ile duvarda istediğiniz yere dokunun. Kapıyı sürükleyebilir veya A köşesinden olan uzaklığı, genişliği ve yüksekliği santimetreyle girebilirsiniz. **Kapıyı yerleştir** ile onaylayın. Kapıya tekrar dokunarak düzenleyin. Ortak duvardaki kapı diğer odadan da görünür. Diğer odada **Eşyalar → Ortak kapı** kaydından düzenlemeye geçebilirsiniz.
 4. **Oda ekle** ile mevcut planda yeni bir çizime başlayın. İlk köşeyi eski bir köşeye veya duvara yaklaştırınca hizalanır. Alt tuşu bu hizalamayı geçici olarak kapatır. Dikdörtgen ve L oda seçenekleri sağdaki boş alandan başlar. **Odayı iptal et** yalnızca eklemekte olduğunuz odayı kaldırır. Önceki odalara isimlerinden veya oda listesinden dönebilirsiniz.
 5. **Projeyi oluştur** ile yerleşime geçin. **Odalar → Odayı çiz ve düzenle** ile ortak plana dönebilirsiniz. **Odalar → Odaları planda taşı** ile konumları düzenleyin. Kesin yerleşim için X ve Y değerlerini girin.
-6. **Mobilya** bölümünde karta tıklayıp en, derinlik ve yüksekliği değiştirin. Dolaplarda kapak sayısını, mutfakta tezgâh rengini seçebilirsiniz. **Yerleştir** ile onaylayın. Kartları doğrudan sürükleyebilirsiniz. Telefonda **Planda taşı** ile konumu ayarlayın, ardından onay işaretine dokunun. Yeşil çizgiler geçerli yerleşimi, kırmızı çizgiler temas veya taşmayı gösterir. Geçersiz konum kaydedilmez.
+6. **Mobilya** bölümünde bir ürün ailesini seçin. Ürün kartına tıklayıp ölçüleri değiştirin. Dolaplarda kapak sayısını, mutfakta tezgâh rengini seçebilirsiniz. **Yerleştir** ile onaylayın. Kartları doğrudan sürükleyebilirsiniz. Telefonda **Planda taşı** ile konumu ayarlayın, ardından onay işaretine dokunun. Yeşil çizgiler geçerli yerleşimi, kırmızı çizgiler temas veya taşmayı gösterir. Geçersiz konum kaydedilmez.
 7. Oda seçicisinden **Tüm ev** görünümüne geçin. Boş alanda sürüklemek 3B’de kamerayı döndürür, 2B’de planı kaydırır. Eşyayı taşımak için tekrar eşyanın kendisinden tutun. Pusula tam üstten görünümü açar, yanındaki oklar 45 derecelik dönüş sağlar.
+
+## Mobilya ve yüzeyler
+
+**Mobilya** panelinde 17 ürün ailesi bulunur. Arama, yapısal elemanlarla birlikte 64 farklı ürünü tarar. Ürün önizlemesini sürükleyerek şekli inceleyebilirsiniz. **Renk ve doku** sekmesinde bir parça seçip renk örneklerinden, renk seçiciden veya HEX koduyla rengini belirleyin.
+
+- **Yemek masası** altında kare, dikdörtgen, yumurta, oval, yuvarlatılmış ve yuvarlak takımlar var. Masa ile dört veya altı sandalye aynı öğe olarak ölçeklenir, döner ve taşınır. Tabla malzemelerinde meşe, ceviz, porselen ve traverten, ayaklarda meşe, ceviz ve metal seçilebilir.
+- **Ölçü ve konum** altında yuvarlak ürünlerde yarıçap veya çap girin. Örneğin 55 cm yarıçap, 110 cm çapa karşılık gelir. Masa için girilen ölçü tablaya aittir. Panel ayrıca sandalyeler dahil toplam genişliği gösterir. Önceki sürümde elips yapılmış modellerin genişlik ve derinliği korunur.
+- **Çalışma alanı** eşyaları odaların dışında saklar. Özelliklerdeki kutu simgesine basın veya eşyayı sağ alttaki kutuya sürükleyin. Diğer odaya geçip kutuyu açın. Kartı seçin ya da görselini planda istediğiniz yere sürükleyin. Vazgeçerseniz veya yerleşim geçersizse kart kutuda kalır. Kayıt ve JSON dosyası bu alanı da içerir.
+- **Yapı → Balkon kapısı** ile sürgülü kapı eklenir. İlk çizimde **Kapı ekle → Kapı tipi** seçicisi de kullanılabilir. Balkon kapısı dış duvara yerleşir, başka bir oda veya ortak geçiş açmaz.
+- **Yüzeyler** altında her kaplama için sekiz hazır renk ile özel renk girişi vardır. Seçtiğiniz zemini tek işlemde tüm eve uygulayıp geri alabilirsiniz.
+
+![Mutfakta yuvarlak masa ve yarıçap girişi](docs/yaricap.png)
 
 ![Aynı planda bitişik oda çizimi ve kapı yerleştirme](docs/plan.png)
 
@@ -76,7 +88,7 @@ Kayıtlar tarayıcı ve adres bazındadır. Tarayıcı verileri silindiğinde, �
 
 Planın iç ölçüleri santimetre, alanlar m² cinsindedir. X sağa, Y aşağı doğru büyür. Eşya konumu merkezden, yükseklik zeminden hesaplanır. Oda içleri kesişemez, ortak sınırlar kabul edilir. Tek katlı planda en çok 30 oda, odada 150 ve projede toplam 600 eşya bulunabilir.
 
-Çarpışma denetimi döndürülmüş taban alanını ve düşey yüksekliği kullanır. L koltukta boş köşe, dairesel modellerde elips dikkate alınır. Diğer modellerin kapladığı alan genel olarak dış ölçü kutusudur. Bu yüzden bir sandalyeyi masanın altına sürme gibi iç içe geçmeler sınırlandırılır. Zemindeki 5 cm ve daha ince halıların üstüne mobilya konabilir. Kapı kanadının açılma alanındaki engeller uyarı verir. Kapalı kanada fiilen temas eden katılar reddedilir.
+Çarpışma denetimi döndürülmüş taban alanını ve düşey yüksekliği kullanır. L koltukta boş köşe, dairesel modellerde elips dikkate alınır. Yemek takımlarında masa ve sandalyelerin 3B modelini çevreleyen dış sınır hesaplanır. Takım içindeki boşluklar başka bir katıya ayrılmaz. Diğer modellerin kapladığı alan genel olarak dış ölçü kutusudur. Bu yüzden bir sandalyeyi masanın altına sürme gibi iç içe geçmeler sınırlandırılır. Zemindeki 5 cm ve daha ince halıların üstüne mobilya konabilir. Kapı kanadının açılma alanındaki engeller uyarı verir. Kapalı kanada fiilen temas eden katılar reddedilir.
 
 Örnek daire için otomatik testler, kapılar açıkken 60 cm çapında bir diskin 5 cm aralıklı bir ızgarada eşiklere ve seçilen mobilyalara erişimini sınar. Bu kontrol erişilebilirlik veya mevzuat uygunluğu belgesi sağlamaz.
 

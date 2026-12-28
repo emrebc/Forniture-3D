@@ -31,7 +31,7 @@ const list: Entry[] = [
   ["bed", "Çift kişilik yatak", 165, 210, 108, "#c6b297", 3],
   ["wardrobe", "Gardırop", 180, 60, 220, "#ceb397", 4, 0, 4],
   ["tv", "TV ünitesi", 180, 43, 130, "#ac764e", 4],
-  ["dining", "Yemek takımı", 220, 165, 90, "#c59969", 2],
+  ["dining", "Dikdörtgen yemek takımı", 220, 165, 90, "#c59969", 2],
   ["rug", "Halı", 300, 200, 1, "#cdb89e", 6],
   ["pouf", "Puf", 58, 58, 43, "#be744f", 1],
   ["loveseat", "İkili kanepe", 175, 87, 82, "#899889", 1],
@@ -57,6 +57,37 @@ const list: Entry[] = [
   ["door", "Kapı", 90, 10, 210, "#ac7c52", 7],
   ["window", "Pencere", 210, 18, 184, "#eee3cf", 7, 55],
   ["beam", "Kiriş", 340, 28, 40, "#eeeae3", 7, 230],
+  ["squareDining", "Kare yemek takımı", 165, 165, 88, "#c79d68", 2],
+  ["eggDining", "Yumurta yemek takımı", 215, 165, 88, "#b78759", 2],
+  ["softDining", "Yuvarlatılmış yemek takımı", 230, 172, 88, "#cc9e66", 2],
+  ["roundDining", "Yuvarlak yemek takımı", 166, 166, 88, "#be8a5c", 2],
+  ["wingChair", "Kulaklı berjer", 86, 90, 106, "#b98258", 1],
+  ["swivelChair", "Döner berjer", 84, 84, 79, "#aca28b", 1],
+  ["barrelChair", "Yuvarlak berjer", 90, 84, 77, "#c49d89", 1],
+  ["recliner", "Dinlenme koltuğu", 93, 155, 103, "#8b715e", 1],
+  ["chester", "Chester kanepe", 235, 96, 83, "#a46d4c", 1],
+  ["moduleSofa", "Modüler kanepe", 305, 102, 77, "#a7a690", 1],
+  ["tuxSofa", "Düz kollu kanepe", 208, 91, 78, "#c5b6a6", 1],
+  ["cornerRight", "Sağ L koltuk", 285, 175, 84, "#7b9288", 1],
+  ["roundCoffee", "Yuvarlak orta sehpa", 91, 91, 38, "#a67a50", 2],
+  ["nesting", "İkili zigon sehpa", 112, 63, 46, "#caa178", 2],
+  ["console", "Konsol", 184, 43, 82, "#b1885d", 4, 0, 4],
+  ["bench", "Döşemeli bank", 123, 45, 46, "#aba78a", 1],
+  ["stoolBar", "Bar taburesi", 46, 48, 95, "#986b4c", 1],
+  ["bunk", "Ranza", 103, 206, 177, "#c99f72", 3],
+  ["singleBed", "Tek kişilik yatak", 105, 204, 88, "#8a9f97", 3],
+  ["upholsteredBed", "Döşemeli yatak", 184, 218, 120, "#b8a693", 3],
+  ["dresser", "Şifonyer", 112, 49, 97, "#b68760", 4],
+  ["mediaWall", "Panelli TV ünitesi", 254, 43, 197, "#b99372", 4],
+  ["island", "Mutfak adası", 180, 90, 92, "#788980", 5, 0, 4],
+  ["shoe", "Ayakkabılık", 98, 31, 114, "#c4aa8e", 4],
+  ["wallShelf", "Duvar rafı", 108, 26, 41, "#a37c52", 4, 130],
+  ["floorMirror", "Boy aynası", 68, 12, 182, "#a57955", 6],
+  ["roundRug", "Yuvarlak halı", 188, 188, 1, "#b4a385", 6],
+  ["runner", "Yolluk", 80, 255, 1, "#b5886f", 6],
+  ["ficus", "Kauçuk ağacı", 66, 64, 170, "#557253", 6],
+  ["arcLamp", "Kavisli lambader", 98, 47, 180, "#a3875d", 6],
+  ["balcony", "Balkon kapısı", 174, 14, 222, "#ebebe7", 7],
   ["column", "Kolon", 36, 36, 270, "#eeeae3", 7],
 ];
 export const catalog = list.map(
@@ -75,7 +106,10 @@ export const catalog = list.map(
 export const allowsBlindCorner = (kind: Kind) =>
   kind === "kitchen" || kind === "wardrobe";
 export const hasCounter = (kind: Kind) =>
-  kind === "kitchen" || kind === "sinkUnit" || kind === "hobUnit";
+  kind === "kitchen" ||
+  kind === "island" ||
+  kind === "sinkUnit" ||
+  kind === "hobUnit";
 export function createItem(
   kind: Kind,
   x = 0,

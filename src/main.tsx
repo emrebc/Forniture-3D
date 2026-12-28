@@ -1,3 +1,6 @@
+import { ItemPhoto } from "./ItemPreview";
+import { sizeLabel } from "./measurements";
+import { FloorPanel } from "./FloorPanel";
 import { daire } from "./daire";
 import { logo } from "./assets";
 import { useState, useEffect, useRef } from "react";
@@ -72,7 +75,7 @@ import "@fontsource-variable/manrope";
 import "./style.css";
 
 type Modal = "wall" | "new" | "rename" | "remove" | "help" | null;
-type MenuName = "rooms" | "project" | "export" | null;
+type MenuName = "staging" | "rooms" | "project" | "export" | null;
 const nav: [Panel, LucideIcon][] = [
   ["Odalar", House],
   ["Mobilya", Armchair],
@@ -149,6 +152,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     ),
     [tab, panel] = useState<Panel>(initial.fresh ? "Odalar" : "Mobilya"),
     [open, show] = useState(!small());
+  const [radius, setRadius] = useState(true);
   const [invalid, report] = useState<string[]>([]);
   const [sel, select] = useState<string>(),
     [draft, setDraft] = useState<Target>(),
@@ -215,7 +219,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
   }
   function go(t: Panel) {
     say("");
-    if (t === tab && !open && target) {
+    if (t === tab && !open && draft) {
       show(true);
       return;
     }
@@ -327,6 +331,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     }
     const result = {
       ...p,
+      staged: p.staged?.filter((a) => a.id !== i.id),
       rooms: p.rooms.map((a) => {
         const idx = a.items.findIndex((b) => b.id === i.id);
         if (a.id === r.id)
@@ -349,9 +354,42 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       setFocus(r.id);
       select(i.id);
       setTool("select");
+      if (immediate) choose(null);
       if (immediate) show(!small());
       else if (!small()) show(true);
     }
+  }
+  function park(i: Item) {
+    if (i.locked) return;
+    if (invalid.length) return fail("Ölçü alanlarını kontrol edin.");
+    if (
+      commit({
+        ...p,
+        rooms: p.rooms.map((r) =>
+          r.items.some((a) => a.id === i.id)
+            ? { ...r, items: r.items.filter((a) => a.id !== i.id) }
+            : r,
+        ),
+        staged: [i, ...(p.staged ?? []).filter((a) => a.id !== i.id)],
+      })
+    ) {
+      cancel();
+      setTool("select");
+      choose("staging");
+      if (small()) show(false);
+    }
+  }
+  function restore(i: Item) {
+    const b = bounds(room.points);
+    const item = { ...i, x: b.minX + b.w / 2, y: b.minY + b.d / 2 };
+    cancel();
+    say("");
+    setTool("select");
+    setDraft({
+      i: findSpot(item, room, p.rooms) || snapToWall(item, room),
+      r: room,
+    });
+    show(true);
   }
   function start(kind: Kind, copy?: Item) {
     say("");
@@ -734,8 +772,11 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
           {target ? (
             <Validation.Provider value={report}>
               <Details
+                radius={radius}
+                setRadius={setRadius}
                 key={target.i.id}
                 target={target}
+                park={target.i.locked ? undefined : () => park(target.i)}
                 isNew={fresh}
                 draft={!!draft}
                 change={change}
@@ -796,67 +837,33 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                           "#636b62",
                         ]}
                       />
-                      <div
-                        className="floor-options"
-                        role="group"
-                        aria-label="Zemin kaplaması"
-                      >
-                        <button
-                          aria-pressed={!room.finish}
-                          onClick={() =>
-                            replace({ ...room, finish: undefined })
-                          }
-                        >
-                          Parke
-                        </button>
-                        <button
-                          aria-pressed={room.finish === "tile"}
-                          onClick={() => replace({ ...room, finish: "tile" })}
-                        >
-                          Seramik
-                        </button>
-                      </div>
-                      <Colors
-                        label={room.finish ? "Seramik rengi" : "Parke rengi"}
-                        value={room.floor}
-                        change={(floor) => replace({ ...room, floor })}
-                        colors={
-                          room.finish
-                            ? [
-                                "#e4dfd7",
-                                "#d5cec0",
-                                "#c3c9c5",
-                                "#d1bcb3",
-                                "#979e97",
-                                "#777a77",
-                                "#504f4d",
-                              ]
-                            : [
-                                "#deb991",
-                                "#f2dfbd",
-                                "#d8c3a4",
-                                "#bba288",
-                                "#ae8056",
-                                "#785841",
-                                "#50413a",
-                              ]
-                        }
+                      <FloorPanel
+                        uniform={p.rooms.every(
+                          (a) =>
+                            a.floor === room.floor && a.finish === room.finish,
+                        )}
+                        room={room}
+                        change={(patch, whole) => {
+                          if (!whole) replace({ ...room, ...patch });
+                          else
+                            commit({
+                              ...p,
+                              rooms: p.rooms.map((r) => ({ ...r, ...patch })),
+                            });
+                        }}
                       />
-                      <div
-                        className={room.finish ? "wood tiles" : "wood"}
-                        style={{ backgroundColor: room.floor }}
-                      ></div>
                       <button
                         className="outline wide"
                         onClick={() =>
                           replace({
                             ...room,
                             wall: "#f2ece1",
-                            floor: room.finish ? "#d5cec0" : "#deb991",
+                            floor: "#deb991",
+                            finish: undefined,
                           })
                         }
                       >
-                        Varsayılan renkler
+                        Tüm yüzeyleri sıfırla
                       </button>
                     </>
                   ) : (
@@ -867,12 +874,10 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                           className="room-row"
                           onClick={() => pick(room, i)}
                         >
-                          <img src={photo(i.kind)} alt="" />
+                          <ItemPhoto item={i} />
                           <div>
                             <strong>{i.name}</strong>
-                            <small>
-                              {fmt(i.w)} × {fmt(i.d)} × {fmt(i.h)} cm
-                            </small>
+                            <small>{sizeLabel(i, true)}</small>
                           </div>
                           {i.locked ? <Lock /> : <ArrowRight />}
                         </button>
@@ -911,6 +916,25 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
           )}
         </aside>
         <Workspace
+          radius={radius}
+          park={park}
+          tray={{
+            items: p.staged ?? [],
+            open: menu === "staging",
+            toggle: (v) => choose(v ? "staging" : null),
+            restore,
+            add: (kind) => park(sized(kind, room)),
+            remove: (i) => {
+              if (
+                commit({
+                  ...p,
+                  staged: p.staged?.filter((a) => a.id !== i.id),
+                }) &&
+                draft?.i.id === i.id
+              )
+                cancel();
+            },
+          }}
           rooms={p.rooms}
           wallView={wallView}
           room={room}
@@ -1091,10 +1115,18 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
               sürükleyebilirsiniz. Telefonda karta dokunup “Planda taşı”yı
               seçin. Eşyayı sürükleyin ve onay işaretine dokunun. Kırmızı eşya
               başka bir katıya değiyor veya sınırı aşıyor. Halı üstüne mobilya
-              koyabilirsiniz.
+              koyabilirsiniz. Masa takımlarında tabla ölçüsünü veya
+              sandalyelerle toplam ölçüyü girebilirsiniz. Yuvarlak masada
+              tablanın yarıçapını ya da çapını girin. Sandalyeler de orantılı
+              olarak büyür.
             </p>
             <p>
-              <b>3. Görüş açısını değiştirin</b>Boş alanda sürükleyin veya alt
+              <b>3. Deneyin ve saklayın</b>“Renk ve doku” sekmesinden bir parça
+              seçin. Eşyayı başka bir odada denemek için “Çalışma alanına al”a
+              basın. Hedef odayı açıp sağ alttaki kutudan eşyayı seçin.
+            </p>
+            <p>
+              <b>4. Görüş açısını değiştirin</b>Boş alanda sürükleyin veya alt
               köşedeki okları kullanın. İki parmakla yakınlaştırın. Pusula tam
               üstten görünümü açar. Oda menüsünden tüm eve geçin. Planda bir
               odaya çift dokunarak onu tek başına açabilirsiniz.

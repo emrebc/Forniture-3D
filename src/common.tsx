@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   createContext,
@@ -98,7 +99,7 @@ export function Field({
   disabled?: boolean;
 }) {
   const [text, setText] = useState(String(num(value)));
-  useEffect(() => setText(String(num(value))), [value]);
+  useLayoutEffect(() => setText(String(num(value))), [value]);
   const id = useId(),
     report = useContext(Validation);
   const n = Number(text.trim().replace(",", ".")),

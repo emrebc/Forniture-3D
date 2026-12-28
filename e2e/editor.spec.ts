@@ -100,7 +100,11 @@ test("Yerleştirilen masa 2B planda sürüklenir ve taşma halinde son geçerli 
   await btn(p, "Dikdörtgen").click();
   await btn(p, "Projeyi oluştur").click();
   await btn(p, "Mobilya").click();
-  await p.locator(".product").filter({ hasText: "Orta sehpa" }).click();
+  await p.getByRole("button", { name: "Sehpa", exact: true }).click();
+  await p
+    .locator(".product")
+    .filter({ hasText: /^Orta sehpa/ })
+    .click();
   await btn(p, "Yerleştir").click();
   const c = (await p.getByTestId("scene").boundingBox())!;
   const x = c.x + c.width / 2,
@@ -142,7 +146,8 @@ test.describe("Dokunmatik ekran", () => {
     if (await p.locator(".details").isVisible()) await btn(p, "Geri").tap();
     if (!(await p.locator(".products").isVisible()))
       await btn(p, "Mobilya").tap();
-    await p.locator(".product").filter({ hasText: "Berjer" }).tap();
+    await btn(p, "Berjer").tap();
+    await p.locator(".product").filter({ hasText: "Berjer" }).first().tap();
     const x = await p.getByLabel("Merkez X").inputValue();
     await p.touchscreen.tap(379, 300);
     await btn(p, "Ölçüleri düzenle").tap();

@@ -1,3 +1,6 @@
+import { ellipseKind } from "./measurements";
+import { isDining } from "./dining";
+import { diningFit } from "./diningFit";
 import { overallHeight } from "./decor";
 import type { Item, Kind, Point, Room } from "./types";
 
@@ -122,18 +125,20 @@ export function polygonError(pts: Point[]): string | null {
     : null;
 }
 
+export const isRug = (k: Kind) =>
+  k === "rug" || k === "runner" || k === "roundRug";
+export const isDoor = (k: Kind) => k === "door" || k === "balcony";
 export function isWall(kind: Kind) {
   return (
-    kind === "window" || kind === "door" || kind === "curtain" || kind === "art"
+    kind === "window" ||
+    isDoor(kind) ||
+    kind === "wallShelf" ||
+    kind === "curtain" ||
+    kind === "art"
   );
 }
 function round(i: Item) {
-  return (
-    i.kind === "lamp" ||
-    i.kind === "plant" ||
-    i.kind === "roundTable" ||
-    i.kind === "pouf"
-  );
+  return ellipseKind(i.kind);
 }
 
 export function footprint(i: Item): Point[] {
@@ -141,6 +146,8 @@ export function footprint(i: Item): Point[] {
     v = normal(u);
   const local = (x: number, y: number) =>
     add(i, add(mul(u, x * i.w), mul(v, y * i.d)));
+  if (isDining(i.kind))
+    return diningFit(i).outline.map(({ x, y }) => local(x, y));
   if (round(i)) {
     // Drawing only. Curved collision tests below use the continuous ellipse.
     return Array.from({ length: 64 }, (_, k) =>
@@ -148,6 +155,14 @@ export function footprint(i: Item): Point[] {
     );
   }
   const result = [local(-0.5, -0.5), local(0.5, -0.5)];
+  if (i.kind === "cornerRight")
+    return [
+      ...result,
+      local(0.5, 0.5),
+      local(0.14, 0.5),
+      local(0.14, 0.03),
+      local(-0.5, 0.03),
+    ];
   if (i.kind === "sectional") {
     result.push(local(0.5, 0.03), local(-0.14, 0.03), local(-0.14, 0.5));
   } else result.push(local(0.5, 0.5));
@@ -307,9 +322,8 @@ function sharesLayer(a: Item, b: Item) {
   )
     return false;
   // Only thin floor textiles may share floor space with furniture.
-  const rug = (i: Item) => i.kind === "rug" && i.h <= 5 && i.base === 0;
-  if ((rug(a) && b.kind !== "rug") || (rug(b) && a.kind !== "rug"))
-    return false;
+  const rug = (i: Item) => isRug(i.kind) && i.h <= 5 && i.base === 0;
+  if ((rug(a) && !isRug(b.kind)) || (rug(b) && !isRug(a.kind))) return false;
   return true;
 }
 
@@ -517,6 +531,22 @@ function retainedContact(
   return !!(a && b && (other.kind === "door" || otherSide(door, a, b)));
 }
 
+// A glazed balcony slider belongs on an exterior run. A corner touching an
+// adjacent room is allowed, but even a partial shared wall is not exterior.
+function balconyBlocked(i: Item, owner: Room, neighbor: Room) {
+  const a = add(footprint(i)[0], owner),
+    u = axis(i);
+  const points = neighbor.points.map((p) => sub(add(p, neighbor), a));
+  return points.some((p, k) => {
+    const q = next(points, k);
+    if (Math.abs(cross(p, u)) > EPS || Math.abs(cross(q, u)) > EPS)
+      return false;
+    const x = dot(u, p),
+      y = dot(u, q);
+    return Math.min(i.w, Math.max(x, y)) - Math.max(0, Math.min(x, y)) > EPS;
+  });
+}
+
 // Opposing leaves of the same doorway share a back edge. Compare that
 // segment in world space, also catching partially overlapping openings.
 export function doorConflict(
@@ -525,13 +555,19 @@ export function doorConflict(
   rooms: Room[],
   previous?: Room[],
 ) {
-  if (i.kind === "door") {
+  if (isDoor(i.kind)) {
     const [a, b] = footprint(i).map((p) => add(p, r));
     for (const neighbor of rooms) {
       if (neighbor.id === r.id) continue;
+      if (i.kind === "balcony" && balconyBlocked(i, r, neighbor))
+        return (
+          "Balkon kapısını dış duvara yerleştirin. Bu duvar " +
+          neighbor.name +
+          " ile ortak."
+        );
       for (const other of neighbor.items) {
         if (
-          other.kind !== "door" ||
+          !isDoor(other.kind) ||
           other.id === i.id ||
           !sharesLayer(i, other) ||
           dot(axis(i), axis(other)) > -0.999999
@@ -631,13 +667,26 @@ export function roomError(
     (other) => other.id !== r.id && roomsOverlap(r, other),
   );
   if (conflict) return `${conflict.name} ile oda sınırları çakışıyor.`;
+  for (const other of rooms) {
+    if (other.id === r.id) continue;
+    if (
+      other.items.some(
+        (i) => i.kind === "balcony" && balconyBlocked(i, other, r),
+      )
+    )
+      return other.name + " balkon kapısının önü kapanıyor.";
+    if (
+      r.items.some((i) => i.kind === "balcony" && balconyBlocked(i, r, other))
+    )
+      return "Balkon kapısını dış duvara yerleştirin.";
+  }
   // Keep old imports readable, but do not let relocating a room push
   // furniture through an adjoining door.
   const faces = checkConnections ? sharedDoors(r, rooms) : [];
   for (const item of r.items) {
     const error = placementError(item, r);
     if (error) return `${item.name} — ${error}`;
-    if (item.kind === "door" && checkConnections) {
+    if (isDoor(item.kind) && checkConnections) {
       const err = doorConflict(item, r, rooms, previous);
       if (err) return err;
     }

@@ -93,7 +93,11 @@ test("2B taslak bırakılınca boş zeminden kaydırma konumu değiştirmez", as
 }) => {
   const { x, y } = await openRoom(p);
   await p.locator(".modes button").first().click();
-  await p.locator(".product").filter({ hasText: "Orta sehpa" }).click();
+  await p.getByRole("button", { name: "Sehpa", exact: true }).click();
+  await p
+    .locator(".product")
+    .filter({ hasText: /^Orta sehpa/ })
+    .click();
   expect((await ink(p)).green).toBeGreaterThan(100);
   await drag(p, x, y, 60);
   const field = p.getByLabel("Merkez X");
@@ -130,7 +134,11 @@ test("İptal edilen veya yakalamayı kaybeden sürükleme kaydedilmez", async ({
 }) => {
   const { x, y, scene } = await openRoom(p);
   await p.locator(".modes button").first().click();
-  await p.locator(".product").filter({ hasText: "Orta sehpa" }).click();
+  await p.getByRole("button", { name: "Sehpa", exact: true }).click();
+  await p
+    .locator(".product")
+    .filter({ hasText: /^Orta sehpa/ })
+    .click();
   await button(p, "Yerleştir").click();
   const placed = await items(p);
   for (const cancel of ["pointercancel", "lostpointercapture", "blur"]) {

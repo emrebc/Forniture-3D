@@ -42,6 +42,7 @@ import {
   refitItem,
   continuousWalls,
   roomError,
+  isDoor,
   doorWarning,
   doorConflict,
   polygonsTouch,
@@ -1605,7 +1606,7 @@ export default function RoomEditor({
                 />
               )}
               {furniture
-                .filter((item) => item.kind !== "door")
+                .filter((item) => !isDoor(item.kind))
                 .map((item) => (
                   <polygon
                     key={item.id}
@@ -1664,7 +1665,7 @@ export default function RoomEditor({
               })}
               {neighbors.map((r) =>
                 r.items
-                  .filter((i) => i.kind === "door")
+                  .filter((i) => isDoor(i.kind))
                   .map((item) => (
                     <DoorSymbol
                       key={item.id}
@@ -1676,7 +1677,7 @@ export default function RoomEditor({
                   )),
               )}
               {furniture
-                .filter((i) => i.kind === "door" && i.id !== door?.item.id)
+                .filter((i) => isDoor(i.kind) && i.id !== door?.item.id)
                 .map((i) => (
                   <g key={i.id}>
                     <DoorSymbol

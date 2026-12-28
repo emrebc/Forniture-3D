@@ -1,3 +1,4 @@
+import { isRug } from "./geometry";
 import * as T from "three";
 import type { Room } from "./types";
 import { bounds, footprint, isWall } from "./geometry";
@@ -61,7 +62,7 @@ export class Daylight {
     g.fillRect(0, 0, 512, 512);
     g.setTransform(sx, 0, 0, sy, -b.minX * sx, -b.minY * sy);
     for (const i of r.items) {
-      if (i.kind !== "window") continue;
+      if (i.kind !== "window" && i.kind !== "balcony") continue;
       g.save();
       g.translate(i.x, i.y);
       g.rotate((i.angle * Math.PI) / 180);
@@ -72,21 +73,25 @@ export class Daylight {
       sun.addColorStop(1, "#fff9eb77");
       g.fillStyle = sun;
       g.filter = "blur(3px)";
-      for (let a = 0; a < 3; a++) {
-        g.fillRect(-w / 2 + (a * w) / 3, i.base, w / 3 - 5, i.h * 0.7 - 5);
-        g.fillRect(
-          -w / 2 + (a * w) / 3,
-          i.base + i.h * 0.7,
-          w / 3 - 5,
-          i.h * 0.3,
-        );
-      }
+      if (i.kind === "balcony") {
+        for (const x of [-w / 2, 0])
+          g.fillRect(x + 2, i.base, Math.max(0, w / 2 - 4), i.h);
+      } else
+        for (let a = 0; a < 3; a++) {
+          g.fillRect(-w / 2 + (a * w) / 3, i.base, w / 3 - 5, i.h * 0.7 - 5);
+          g.fillRect(
+            -w / 2 + (a * w) / 3,
+            i.base + i.h * 0.7,
+            w / 3 - 5,
+            i.h * 0.3,
+          );
+        }
       g.restore();
     }
     for (const i of r.items) {
       if (i.base > 40 || isWall(i.kind)) continue;
       const pts = footprint(i);
-      const rug = i.kind === "rug";
+      const rug = isRug(i.kind);
       g.save();
       g.beginPath();
       for (const p of pts) g.lineTo(p.x, p.y);

@@ -154,20 +154,12 @@ export function daire(): Project {
       color: "#d5be9c",
     }),
     item("hobUnit", 386.5, 210, { ...units, w: 121, angle: 90 }),
-    item("roundTable", 176, 117, {
-      w: 105,
-      d: 105,
+    item("roundDining", 176, 137.5, {
+      w: 144,
+      d: 144,
       color: "#be8a5c",
-      name: "Yuvarlak yemek masası",
-    }),
-    ...[45, 135, 225, 315].map((angle) => {
-      const rad = (angle * Math.PI) / 180;
-      return item("chair", 176 + Math.sin(rad) * 79, 117 - Math.cos(rad) * 79, {
-        w: 43,
-        d: 46,
-        angle,
-        color: "#a67651",
-      });
+      name: "Dört kişilik yuvarlak takım",
+      parts: { chairFrame: "#a67651" },
     }),
     item("art", 176, 2.5, { w: 92, h: 67, base: 127, color: "#73836b" }),
   ];

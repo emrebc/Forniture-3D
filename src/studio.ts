@@ -1,3 +1,8 @@
+import { sizeLabel, isCircular, dimensions } from "./measurements";
+import { isDining } from "./dining";
+import { drawDining } from "./diningSymbol";
+import { drawExtra } from "./extraSymbols";
+import { isRug } from "./geometry";
 import { planSection } from "./section";
 import * as T from "three";
 import { bounds, footprint, inside, isWall, flush } from "./geometry";
@@ -31,6 +36,8 @@ export type Frame = {
   plan: boolean;
   all: boolean;
   selected?: string;
+  positioning?: boolean;
+  radius?: boolean;
   bad?: string;
   measures: boolean;
   view: View;
@@ -298,12 +305,22 @@ export class Studio {
         if (!plan) {
           const obj = get(
             i.id,
-            [i.kind, i.color, i.w, i.d, i.h, i.doors, i.counter, i.decor].join(
-              ",",
-            ),
+            [
+              i.kind,
+              i.color,
+              i.w,
+              i.d,
+              i.h,
+              i.doors,
+              i.counter,
+              i.decor,
+              JSON.stringify(i.parts),
+              i.topMaterial,
+              i.legMaterial,
+            ].join(","),
             () => makeModel(i, i.decor),
           );
-          if (i.kind === "rug")
+          if (isRug(i.kind))
             obj.traverse((o) => {
               if (o instanceof T.Mesh)
                 this.cache.get(r.id)!.obj.userData.day.bind(o.material);
@@ -312,7 +329,7 @@ export class Studio {
           obj.userData.room = r;
           obj.position.set(
             i.x + r.x,
-            i.base + (i.kind === "rug" ? 0.14 : 0),
+            i.base + (isRug(i.kind) ? 0.14 : 0),
             i.y + r.y,
           );
           obj.rotation.y = -rad(i.angle);
@@ -368,7 +385,9 @@ export class Studio {
         }
         const reverse = get(
           "reverse:" + door.id,
-          [door.w, door.d, door.h, door.color].join(","),
+          [door.w, door.d, door.h, door.color, JSON.stringify(door.parts)].join(
+            ",",
+          ),
           () => makeModel(face, false),
         );
         reverse.userData.item = all ? door : undefined;
@@ -559,42 +578,183 @@ export class Studio {
     labels.forEach((draw) => draw());
   }
   floorMark(i: Item, r: Room, err: boolean, active: boolean, wall: boolean) {
-    const pts = footprint(i).map((pt) =>
-      this.project(add(pt, r), wall ? 4 : i.base + 1),
-    );
-    const g = this.g;
-    g.save();
-    outline(g, pts);
+    const shape = footprint(i).map((pt) => add(pt, r));
+    const at = (h: number) => shape.map((p) => this.project(p, h));
+    const pts = at(wall ? 4 : i.base + 0.5),
+      g = this.g;
     const color = err ? "#d82020" : active ? "#108750" : "#8f7460";
-    g.fillStyle = color + (err ? "6e" : active ? "23" : "50");
+    const upper = at(i.base + i.h);
+    const raised =
+      active && !this.frame.plan && Math.abs(upper[0].y - pts[0].y) > 12;
+    const count = pts.length;
+    const rear = (j: number) => pts[(j + 1) % count].x > pts[j].x;
+    g.save();
+    g.lineJoin = "round";
+    g.lineCap = "round";
+    outline(g, pts);
+    g.fillStyle = color + (err ? "36" : active ? "0a" : "50");
     g.fill();
-    g.strokeStyle = color;
-    g.lineWidth = active ? 2 : 1;
-    g.stroke();
+    for (const rim of active ? [true, false] : [false]) {
+      g.strokeStyle = rim ? "#ffffffd6" : color;
+      g.lineWidth = rim ? 4 : active ? 1.9 : 1;
+      if (!raised) {
+        g.stroke();
+        continue;
+      }
+      for (let j = 0; j < count; j++) {
+        const back = rear(j);
+        if (back && rim) continue;
+        g.save();
+        if (back) {
+          g.setLineDash([3, 5]);
+          g.globalAlpha = 0.47;
+          g.lineWidth = 1.2;
+        }
+        line(g, pts[j], pts[(j + 1) % count]);
+        g.restore();
+      }
+    }
     if (active) {
-      const box = bounds(pts);
-      const x = Math.max(60, Math.min(this.w - 60, box.minX + box.w / 2));
+      if (raised) {
+        // Use the scene camera to connect the volume to its floor projection.
+        const ground = i.base > 5 ? at(0) : pts;
+        const corners =
+          count <= 6
+            ? pts.map((_, j) => j)
+            : [0, 1, 2, 3].map((n) => {
+                const dir = (n * Math.PI) / 2;
+                const score = (p: Point) =>
+                  p.x * Math.cos(dir) + p.y * Math.sin(dir);
+                return pts.reduce(
+                  (best, p, j) => (score(p) > score(pts[best]) ? j : best),
+                  0,
+                );
+              });
+        g.save();
+        g.setLineDash([3, 4]);
+        g.lineWidth = 1.2;
+        g.strokeStyle = color + "a0";
+        if (ground !== pts) {
+          outline(g, ground);
+          g.stroke();
+        }
+        for (const j of corners) {
+          g.globalAlpha = rear(j) && rear((j + count - 1) % count) ? 0.4 : 1;
+          line(g, ground[j], upper[j]);
+        }
+        g.globalAlpha = 1;
+        g.setLineDash([]);
+        g.strokeStyle = color;
+        g.lineWidth = 2;
+        for (const j of corners) {
+          const q = upper[j];
+          for (const k of [-1, 1]) {
+            const offset = count > 8 ? Math.max(1, Math.round(count / 12)) : 1;
+            const end = upper[(j + offset * k + count) % count];
+            const dx = end.x - q.x,
+              dy = end.y - q.y,
+              l = Math.min(0.45, 10 / Math.max(1, Math.hypot(dx, dy)));
+            line(g, q, { x: q.x + l * dx, y: q.y + l * dy });
+          }
+          line(g, q, { x: q.x, y: q.y + Math.min(8, (pts[j].y - q.y) / 3) });
+        }
+        g.restore();
+      }
+      if (this.frame.positioning) {
+        const center = this.project(add(i, r), i.base + 0.5);
+        g.beginPath();
+        g.arc(center.x, center.y, 4, 0, Math.PI * 2);
+        g.fillStyle = color;
+        g.fill();
+        g.strokeStyle = "white";
+        g.lineWidth = 1.6;
+        g.stroke();
+      }
+      const box = bounds(raised ? [...pts, ...upper] : pts);
+      if (isCircular(i)) {
+        const size = dimensions(i, i.kind === "roundDining");
+        const h = i.base + (i.kind === "plant" ? 0 : size.h);
+        const a = this.project(add(i, r), h);
+        const angle = this.frame.plan ? 0 : -rad(this.frame.view.az);
+        const edge = this.project(
+          add(
+            {
+              x: i.x + (size.w / 2) * Math.cos(angle),
+              y: i.y + (size.w / 2) * Math.sin(angle),
+            },
+            r,
+          ),
+          h,
+        );
+        if (Math.hypot(a.x - edge.x, a.y - edge.y) > 24) {
+          g.strokeStyle = "#ffffffce";
+          g.lineWidth = 3.5;
+          const from = this.frame.radius
+            ? a
+            : { x: a.x * 2 - edge.x, y: a.y * 2 - edge.y };
+          line(g, from, edge);
+          g.strokeStyle = color;
+          g.lineWidth = 1.6;
+          line(g, from, edge);
+          for (const p of [from, edge]) {
+            g.beginPath();
+            g.arc(p.x, p.y, 3, 0, Math.PI * 2);
+            g.fillStyle = color;
+            g.fill();
+            g.strokeStyle = "#fff";
+            g.lineWidth = 1;
+            g.stroke();
+          }
+        }
+      }
+      const text = sizeLabel(
+        i,
+        raised || i.kind === "roundDining",
+        this.frame.radius,
+      );
+      const pad = Math.min(this.w / 2, Math.max(64, 4 * text.length + 12));
+      const x = Math.max(pad, Math.min(this.w - pad, box.minX + box.w / 2));
+      const obstacles = this.frame.rooms.flatMap((room) =>
+        room.items.flatMap((other) => {
+          if (
+            other.id === i.id ||
+            isRug(other.kind) ||
+            isWall(other.kind) ||
+            other.kind === "beam"
+          )
+            return [];
+          const base = footprint(other).map((pt) => add(pt, room));
+          const otherBox = bounds(
+            base.flatMap((p) => [
+              this.project(p, other.base),
+              this.project(p, other.base + other.h),
+            ]),
+          );
+          return otherBox.maxX < x - pad || otherBox.minX > x + pad
+            ? []
+            : [otherBox];
+        }),
+      );
       const candidates = [
         box.maxY + 21,
         box.minY - 21,
-        box.maxY - 21,
-        box.minY + 21,
-      ];
+        box.maxY + 49,
+        box.minY - 49,
+      ].filter((y) => y > 76 && y < this.h - 78);
+      const clear = (y: number) =>
+        !this.occupied.some(
+          (p) => Math.abs(x - p.x) < pad + 46 && Math.abs(y - p.y) < 38,
+        );
       const y =
         candidates.find(
           (y) =>
-            y > 76 &&
-            y < this.h - 78 &&
-            !this.occupied.some(
-              (p) => Math.abs(x - p.x) < 103 && Math.abs(y - p.y) < 45,
-            ),
-        ) ?? box.minY + box.d / 2;
-      this.label(
-        { x, y },
-        fmt(i.w) + " × " + fmt(i.d) + " cm",
-        0,
-        err ? "#bf1818" : "#08643c",
-      );
+            clear(y) &&
+            !obstacles.some((b) => y > b.minY - 14 && y < b.maxY + 14),
+        ) ??
+        candidates.find(clear) ??
+        candidates[0] ??
+        Math.min(this.h - 88, Math.max(86, box.minY + box.d / 2));
+      this.label({ x, y }, text, 0, err ? "#bf1818" : "#08643c");
     }
     g.restore();
   }
@@ -705,7 +865,8 @@ export class Studio {
     g.translate(center.x, center.y);
     g.rotate(rad(i.angle));
     g.scale(this.scale, this.scale);
-    furniture(g, i, this.scale);
+    if (isDining(i.kind)) drawDining(g, i, this.scale);
+    else if (!drawExtra(g, i, this.scale)) furniture(g, i, this.scale);
     g.restore();
   }
   snapshot() {

@@ -1,8 +1,10 @@
 import { overallHeight } from "./decor";
-import { useState, useRef } from "react";
+import { ItemDimensions } from "./ItemDimensions";
+import { sizeLabel } from "./measurements";
+import { useState, useRef, useLayoutEffect } from "react";
 import {
   ChevronRight,
-  ChevronLeft,
+  PackageOpen,
   Plus,
   Search,
   ArrowLeft,
@@ -23,15 +25,8 @@ import {
   ScanSearch,
   PanelLeftClose,
 } from "lucide-react";
-import {
-  allowsBlindCorner,
-  catalog,
-  categories,
-  fmt,
-  meters,
-  hasCounter,
-} from "./catalog";
-import { Icon, Colors, Field } from "./common";
+import { allowsBlindCorner, fmt, meters } from "./catalog";
+import { Icon, Field } from "./common";
 import type { Kind, Item, Project, Room } from "./types";
 import { area, bounds, isWall, doorWarning } from "./geometry";
 import { world } from "./interior";
@@ -46,12 +41,12 @@ export const titles = {
 };
 import { photo } from "./assets";
 export { photo };
-const clean = (s: string) =>
-  s
-    .toLocaleLowerCase("tr")
-    .replaceAll("ı", "i")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+import { groups, productCount, structures, findProducts } from "./groups";
+import { ItemPreview } from "./ItemPreview";
+import { PartEditor } from "./PartEditor";
+
+import "./catalogPanel.css";
+
 export function Catalog({
   build,
   start,
@@ -65,46 +60,46 @@ export function Catalog({
   detail: () => void;
   close: () => void;
 }) {
-  const [cat, setCat] = useState(0),
-    [search, query] = useState(""),
-    [scrolled, scroll] = useState(0);
-  const ref = useRef<HTMLDivElement>(null);
-  const results = catalog.filter(
-    (e) =>
-      (build
-        ? e.category === 7 || e.kind === "curtain"
-        : search
-          ? true
-          : cat
-            ? e.category === cat
-            : e.category !== 7) &&
-      clean(
-        e.name +
-          " " +
-          ((
-            {
-              sofa: "koltuk kanepe üçlü",
-              sectional: "köşe kanepe koltuk",
-              armchair: "tekli koltuk",
-              wardrobe: "yatak odası dolabı",
-              kitchen: "tezgah dolap",
-              dining: "yemek masası sandalye",
-              ovalDining: "oval masa yemek masası sandalye",
-              officeChair: "ofis koltuğu çalışma sandalyesi döner sandalye",
-              workstation: "çalışma masası bilgisayar masası ekran monitör",
-              vanity: "ayna aynalı şifonyer",
-              sinkUnit: "mutfak dolabı lavabo musluk evye eviye",
-              hobUnit: "mutfak dolabı ocak ankastre",
-              nightstand: "komidin",
-              loveseat: "koltuk",
-            } as Partial<Record<Kind, string>>
-          )[e.kind] || ""),
-      ).includes(clean(search.trim())),
-  );
+  const [family, setFamily] = useState<(typeof groups)[number]>(),
+    [search, query] = useState("");
+  const scroll = useRef<HTMLDivElement>(null);
+  const lastGroupTop = useRef(0);
+  const returnFocus = useRef<number | undefined>(undefined);
+  const searching = !!search.trim();
+  const results = build
+    ? structures
+    : searching
+      ? findProducts(search)
+      : family?.products;
+  const back = () => {
+    if (family) returnFocus.current = groups.indexOf(family);
+    setFamily(undefined);
+    query("");
+  };
+  useLayoutEffect(() => {
+    const list = scroll.current;
+    if (!list) return;
+    list.scrollTop = results ? 0 : lastGroupTop.current;
+    if (!results && returnFocus.current !== undefined) {
+      const previous = list.children[returnFocus.current] as
+        HTMLButtonElement | undefined;
+      previous?.focus({ preventScroll: true });
+      returnFocus.current = undefined;
+    }
+  }, [family, search]);
   return (
     <>
       <div className="heading">
-        <h2>{build ? "Yapı elemanları" : "Mobilyalar"}</h2>
+        {!build && (family || searching) && (
+          <Icon icon={ArrowLeft} label="Tüm kategorilere dön" action={back} />
+        )}
+        <h2>
+          {build
+            ? "Yapı elemanları"
+            : searching
+              ? "Arama"
+              : (family?.label ?? "Mobilyalar")}
+        </h2>
         <Icon icon={PanelLeftClose} label="Paneli kapat" action={close} />
       </div>
       {build ? (
@@ -117,72 +112,73 @@ export function Catalog({
           </button>
         </div>
       ) : (
-        <label className="search">
-          <Search />
-          <input
-            placeholder="Mobilya ara…"
-            aria-label="Mobilya ara"
-            value={search}
-            onChange={(e) => query(e.target.value)}
-          />
-          {search && (
-            <Icon label="Aramayı temizle" action={() => query("")} icon={X} />
-          )}
-        </label>
-      )}
-      {!build && !search && (
-        <div className="tabwrap">
-          {scrolled > 4 && (
-            <button
-              className="backchips"
-              aria-label="Önceki kategoriler"
-              onClick={() =>
-                ref.current!.scrollBy({ left: -155, behavior: "smooth" })
-              }
-            >
-              <ChevronLeft />
-            </button>
-          )}
-          <div
-            className="chips"
-            ref={ref}
-            onScroll={(e) => scroll(e.currentTarget.scrollLeft)}
-          >
-            {categories.map((name, n) => (
-              <button
-                key={n}
-                aria-pressed={cat === n}
-                onClick={(e) => {
-                  setCat(n);
-                  e.currentTarget.scrollIntoView({
-                    block: "nearest",
-                    inline: "center",
-                    behavior: "smooth",
-                  });
-                }}
-              >
-                {name}
-              </button>
-            ))}
+        <>
+          <div className="search">
+            <Search />
+            <input
+              placeholder="Tüm ürünlerde ara…"
+              aria-label="Mobilya ara"
+              value={search}
+              onChange={(e) => query(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && search) {
+                  e.stopPropagation();
+                  query("");
+                }
+              }}
+            />
+            {search && (
+              <Icon label="Aramayı temizle" action={() => query("")} icon={X} />
+            )}
           </div>
-          {(!ref.current ||
-            scrolled <
-              ref.current.scrollWidth - ref.current.clientWidth - 3) && (
-            <button
-              className="nextchips"
-              aria-label="Sonraki kategoriler"
-              onClick={() =>
-                ref.current!.scrollBy({ left: 165, behavior: "smooth" })
-              }
-            >
-              <ChevronRight />
-            </button>
-          )}
-        </div>
+          <div className="family-summary" aria-live="polite">
+            <span>
+              {searching
+                ? results!.length + " sonuç"
+                : family
+                  ? family.products.length + " model"
+                  : "Kategoriler"}
+            </span>
+            {family && !searching ? (
+              <button className="link" onClick={back}>
+                Tüm kategoriler
+              </button>
+            ) : (
+              !searching && <small>{productCount} ürün</small>
+            )}
+          </div>
+        </>
       )}
-      {!!search && <p className="description">{results.length} sonuç</p>}
-      <div className="scroll products">
-        {results.map((p) => (
+      <div
+        className={"scroll products" + (results ? "" : " family-list")}
+        ref={scroll}
+        onScroll={(e) => {
+          if (!results && e.currentTarget.clientHeight)
+            lastGroupTop.current = e.currentTarget.scrollTop;
+        }}
+      >
+        {!results &&
+          groups.map((group) => (
+            <button
+              key={group.label}
+              aria-label={group.label}
+              className="family-tile"
+              onClick={() => setFamily(group)}
+            >
+              <div className="thumb">
+                <img
+                  src={photo(group.products[0].kind)}
+                  alt=""
+                  draggable={false}
+                />
+              </div>
+              <strong>{group.label}</strong>
+              <small>
+                {group.products.length} model <ChevronRight />
+              </small>
+            </button>
+          ))}
+        {results?.map((p) => (
           <button
             key={p.kind}
             className="product"
@@ -202,12 +198,10 @@ export function Catalog({
               </span>
             </div>
             <strong>{p.kind === "beam" ? "Serbest kiriş" : p.name}</strong>
-            <small>
-              {p.w} × {p.d} cm
-            </small>
+            <small>{sizeLabel(p)}</small>
           </button>
         ))}
-        {!results.length && (
+        {results?.length === 0 && (
           <div className="empty">
             <ScanSearch />
             <strong>Sonuç bulunamadı</strong>
@@ -221,6 +215,8 @@ export function Catalog({
   );
 }
 type DetailProps = {
+  radius: boolean;
+  setRadius: (v: boolean) => void;
   target: Target;
   draft: boolean;
   isNew: boolean;
@@ -232,8 +228,11 @@ type DetailProps = {
   error?: string | null;
   spot: () => void;
   mobile: () => void;
+  park?: () => void;
 };
 export function Details({
+  radius,
+  setRadius,
   target: { i, r },
   draft,
   isNew,
@@ -245,7 +244,9 @@ export function Details({
   error,
   spot,
   mobile,
+  park,
 }: DetailProps) {
+  const [style, setStyle] = useState(false);
   const wall = isWall(i.kind),
     locked = !!i.locked,
     warning = doorWarning(i, r);
@@ -254,6 +255,14 @@ export function Details({
       <div className="heading">
         <Icon icon={ArrowLeft} action={close} label="Geri" />
         <h2>{isNew ? "Eşya ekle" : "Özellikler"}</h2>
+        {park && (
+          <Icon
+            label="Çalışma alanına taşı"
+            icon={PackageOpen}
+            disabled={error === "Ölçü alanlarını kontrol edin."}
+            action={park}
+          />
+        )}
         {!isNew && !draft && (
           <Icon
             label="Sil"
@@ -273,7 +282,6 @@ export function Details({
       </div>
       <div className="scroll details">
         <div className="chosen-item">
-          <img src={photo(i.kind)} alt="" />
           <div>
             <input
               aria-label="Eşya adı"
@@ -293,151 +301,155 @@ export function Details({
             <p>{r.name}</p>
           </div>
         </div>
+        <ItemPreview item={i} />
         {locked ? (
           <p className="description">Değişiklik yapmak için kilidi açın.</p>
         ) : (
           <>
-            <div className="row subtitle">
-              <h3>Ölçüler</h3>
-              <span>cm</span>
-            </div>
-            <div className="fields three">
-              {(["w", "d", "h"] as const).map((key, j) => (
-                <Field
-                  key={key}
-                  label={
-                    (i.kind === "beam"
-                      ? ["Uzunluk", "Derinlik", "Yükseklik"]
-                      : ["Genişlik", "Derinlik", "Yükseklik"])[j]
-                  }
-                  value={i[key]}
-                  unit=""
-                  onChange={(n) => change({ [key]: n })}
-                />
-              ))}
-            </div>
-            {i.kind === "beam" && (
-              <p className="description">
-                Kiriş altı net yükseklik {fmt(i.base)} cm.{" "}
-                {Math.abs(i.base + i.h - r.height) < 1e-6
-                  ? "Tavandan " + fmt(i.h) + " cm sarkıyor."
-                  : ""}
-              </p>
-            )}
-            {(i.doors > 0 || allowsBlindCorner(i.kind)) && (
-              <div className="fields">
-                <Field
-                  label="Kapak sayısı"
-                  unit="adet"
-                  min={allowsBlindCorner(i.kind) ? 0 : 1}
-                  step={1}
-                  max={24}
-                  value={i.doors}
-                  onChange={(doors) => change({ doors })}
-                />
-              </div>
-            )}
-            {allowsBlindCorner(i.kind) && (
-              <p className="description">
-                {i.doors === 0
-                  ? "Kör köşe modülü. Ön yüzü düz ve kulpsuz."
-                  : "Kör köşe oluşturmak için kapak sayısını 0 yapın."}
-              </p>
-            )}
-            {(i.kind === "sinkUnit" || i.kind === "hobUnit") && (
-              <p className="description">
-                Yüksekliğe {i.kind === "sinkUnit" ? "musluk" : "ocak"} dahildir.
-                Tezgâh yüzeyi{" "}
-                {fmt((i.h * 90) / (i.kind === "sinkUnit" ? 126 : 91.5))} cm.
-              </p>
-            )}
-            {hasCounter(i.kind) && (
-              <Colors
-                label="Tezgâh"
-                value={i.counter}
-                change={(counter) => change({ counter })}
-                colors={[
-                  "#f4eee3",
-                  "#dad9d7",
-                  "#c4b49f",
-                  "#ab896d",
-                  "#7a8281",
-                  "#3f3e3d",
-                ]}
-              />
-            )}
-            <div className="row subtitle">
-              <h3>Konum</h3>
-              <button className="link" onClick={spot}>
-                Boş yer bul
+            <div className="detail-switch">
+              <button aria-pressed={!style} onClick={() => setStyle(false)}>
+                Ölçü ve konum
+              </button>
+              <button
+                aria-pressed={style}
+                disabled={error === "Ölçü alanlarını kontrol edin."}
+                onClick={() => setStyle(true)}
+              >
+                Renk ve doku
               </button>
             </div>
-            <div className="fields">
-              <Field
-                label="Merkez X"
-                value={i.x}
-                min={-1e7}
-                max={1e7}
-                onChange={(x) => change({ x })}
+            <div hidden={style} className="measurement-fields">
+              <ItemDimensions
+                radius={radius}
+                setRadius={setRadius}
+                item={i}
+                change={change}
+                invalid={error === "Ölçü alanlarını kontrol edin."}
               />
-              <Field
-                label="Merkez Y"
-                value={i.y}
-                min={-1e7}
-                max={1e7}
-                onChange={(y) => change({ y })}
-              />
-            </div>
-            <div className="fields">
-              <Field
-                label="Zeminden"
-                value={i.base}
-                min={0}
-                onChange={(base) => change({ base })}
-              />
-              <Field
-                label="Dönüş"
-                value={i.angle}
-                min={-360}
-                max={360}
-                unit="°"
-                disabled={wall}
-                onChange={(angle) => change({ angle })}
-              />
-            </div>
-            {wall ? (
-              <p className="description">En yakın duvara otomatik hizalanır.</p>
-            ) : (
-              <div className="fields">
-                <button
-                  className="outline"
-                  onClick={() => change({ angle: i.angle - 45 })}
-                >
-                  <RotateCcw /> −45°
-                </button>
-                <button
-                  className="outline"
-                  onClick={() => change({ angle: i.angle + 45 })}
-                >
-                  <RotateCw /> +45°
+              {i.kind === "beam" && (
+                <p className="description">
+                  Kiriş altı net yükseklik {fmt(i.base)} cm.{" "}
+                  {Math.abs(i.base + i.h - r.height) < 1e-6
+                    ? "Tavandan " + fmt(i.h) + " cm sarkıyor."
+                    : ""}
+                </p>
+              )}
+              {(i.doors > 0 || allowsBlindCorner(i.kind)) && (
+                <div className="fields">
+                  <Field
+                    label="Kapak sayısı"
+                    unit="adet"
+                    min={allowsBlindCorner(i.kind) ? 0 : 1}
+                    step={1}
+                    max={24}
+                    value={i.doors}
+                    onChange={(doors) => change({ doors })}
+                  />
+                </div>
+              )}
+              {allowsBlindCorner(i.kind) && (
+                <p className="description">
+                  {i.doors === 0
+                    ? "Kör köşe modülü. Ön yüzü düz ve kulpsuz."
+                    : "Kör köşe oluşturmak için kapak sayısını 0 yapın."}
+                </p>
+              )}
+              {(i.kind === "sinkUnit" || i.kind === "hobUnit") && (
+                <p className="description">
+                  Yüksekliğe {i.kind === "sinkUnit" ? "musluk" : "ocak"}{" "}
+                  dahildir. Tezgâh yüzeyi{" "}
+                  {fmt((i.h * 90) / (i.kind === "sinkUnit" ? 126 : 91.5))} cm.
+                </p>
+              )}
+              {i.kind === "balcony" && (
+                <p className="description">
+                  Sürgülü balkon kapısı dış duvara yerleşir. Yeni oda veya geçiş
+                  oluşturmaz.
+                </p>
+              )}
+              <div className="row subtitle">
+                <h3>Konum</h3>
+                <button className="link" onClick={spot}>
+                  Boş yer bul
                 </button>
               </div>
-            )}
-            <Colors
-              label="Renk"
-              value={i.color}
-              change={(color) => change({ color })}
-            />
-            {["coffee", "side", "nightstand"].includes(i.kind) && (
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={!!i.decor}
-                  onChange={() => change({ decor: !i.decor })}
+              <div className="fields">
+                <Field
+                  label="Merkez X"
+                  value={i.x}
+                  min={-1e7}
+                  max={1e7}
+                  onChange={(x) => change({ x })}
                 />
-                Masa üstü dekoru
-                {i.decor ? " · " + fmt(overallHeight(i)) + " cm toplam" : ""}
-              </label>
+                <Field
+                  label="Merkez Y"
+                  value={i.y}
+                  min={-1e7}
+                  max={1e7}
+                  onChange={(y) => change({ y })}
+                />
+              </div>
+              <div className="fields">
+                <Field
+                  label="Zeminden"
+                  value={i.base}
+                  min={0}
+                  onChange={(base) => change({ base })}
+                />
+                <Field
+                  label="Dönüş"
+                  value={i.angle}
+                  min={-360}
+                  max={360}
+                  unit="°"
+                  disabled={wall}
+                  onChange={(angle) => change({ angle })}
+                />
+              </div>
+              {wall ? (
+                <p className="description">
+                  En yakın duvara otomatik hizalanır.
+                </p>
+              ) : (
+                <div className="fields">
+                  <button
+                    className="outline"
+                    onClick={() => change({ angle: i.angle - 45 })}
+                  >
+                    <RotateCcw /> −45°
+                  </button>
+                  <button
+                    className="outline"
+                    onClick={() => change({ angle: i.angle + 45 })}
+                  >
+                    <RotateCw /> +45°
+                  </button>
+                </div>
+              )}
+              {["coffee", "side", "nightstand"].includes(i.kind) && (
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    checked={!!i.decor}
+                    onChange={() => change({ decor: !i.decor })}
+                  />
+                  Masa üstü dekoru
+                  {i.decor ? " · " + fmt(overallHeight(i)) + " cm toplam" : ""}
+                </label>
+              )}
+            </div>
+            <div hidden={!style}>
+              <PartEditor item={i} change={change} />
+            </div>
+            {park && (
+              <button
+                className="outline wide park-item"
+                disabled={error === "Ölçü alanlarını kontrol edin."}
+                onClick={park}
+              >
+                <PackageOpen />
+                Çalışma alanına al
+              </button>
             )}
           </>
         )}
