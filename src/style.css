@@ -1691,3 +1691,31 @@ aside[hidden],
     overflow: auto;
   }
 }
+
+.floor-options {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #f2f2f0;
+  border-radius: 10px;
+  margin: 18px 0;
+}
+.floor-options button {
+  flex: 1;
+  min-height: 32px;
+  color: #636464;
+  font-weight: 560;
+  border-radius: 7px;
+}
+.floor-options button[aria-pressed="true"] {
+  background: white;
+  color: #262827;
+  box-shadow: 0 1px 3px #28242021;
+}
+.wood.tiles {
+  background-image:
+    linear-gradient(0deg, #5a514830 1px, transparent 1px),
+    linear-gradient(90deg, #5a514830 1px, transparent 1px);
+  background-size: 45px 45px;
+  background-position: center center;
+}

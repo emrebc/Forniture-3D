@@ -1,3 +1,4 @@
+import { daire } from "./daire";
 import { logo } from "./assets";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -80,7 +81,12 @@ const nav: [Panel, LucideIcon][] = [
   ["Eşyalar", Layers3],
 ];
 const small = () => matchMedia("(max-width: 820px)").matches;
-type Session = { id: string; project: Project; fresh: boolean };
+type Session = {
+  id: string;
+  project: Project;
+  fresh: boolean;
+  overview?: "2d" | "3d";
+};
 function uniqueName(p: Project) {
   const existing = files().map((f) => f.name);
   const title = p.name.slice(0, 74);
@@ -88,8 +94,26 @@ function uniqueName(p: Project) {
   for (let j = 2; existing.includes(name); j++) name = title + " (" + j + ")";
   return { ...p, name };
 }
+function initialApartment(): Session | undefined {
+  const params = new URLSearchParams(location.search);
+  if (
+    params.get("plan") !== "110" &&
+    !document.querySelector('meta[name="forma-daire"]')
+  )
+    return;
+  const overview = params.get("view") === "2d" ? "2d" : "3d";
+  const id = "daire-110";
+  try {
+    if (localStorage.getItem("forma.project." + id) !== null)
+      return { id, project: load(id), fresh: true, overview };
+  } catch {
+    // Never overwrite an unreadable local copy.
+    return { id: uid(), project: daire(), fresh: true, overview };
+  }
+  return { id, project: daire(), fresh: true, overview };
+}
 function Forma() {
-  const [session, launch] = useState<Session>();
+  const [session, launch] = useState<Session | undefined>(initialApartment);
   const [creating, create] = useState(false);
   function enter(project: Project, id: string, fresh = false) {
     launch({ id, project, fresh });
@@ -103,7 +127,13 @@ function Forma() {
         create={(p) => enter(uniqueName(p), uid(), true)}
       />
     );
-  return <Welcome start={() => create(true)} open={enter} />;
+  return (
+    <Welcome
+      start={() => create(true)}
+      open={enter}
+      apartment={() => enter(uniqueName(daire()), uid(), true)}
+    />
+  );
 }
 function App({ initial, leave }: { initial: Session; leave: () => void }) {
   const [file, setFile] = useState<{ id: string; project: Project }>(initial),
@@ -114,7 +144,9 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
   const [initialView] = useState(() => recallView(id, p, initial.fresh));
   const [focus, setFocus] = useState(initialView.focus),
     [all, setAll] = useState(initialView.all),
-    [plan, setPlan] = useState(initialView.plan),
+    [plan, setPlan] = useState(
+      initial.overview ? initial.overview === "2d" : initialView.plan,
+    ),
     [tab, panel] = useState<Panel>(initial.fresh ? "Odalar" : "Mobilya"),
     [open, show] = useState(!small());
   const [invalid, report] = useState<string[]>([]);
@@ -199,7 +231,6 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
   function project(next: Project, otherId = uid(), newFile = false) {
     say("");
     if (!stored) exportFile();
-    if (newFile) next = uniqueName(next);
     setFile({ id: otherId, project: next });
     setPast([]);
     setFuture([]);
@@ -379,7 +410,8 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     try {
       if (f.size > projectLimits.bytes)
         throw Error("Dosya 5 MB sınırını aşıyor.");
-      project(parseProject(await f.text()));
+      const imported = parseProject(await f.text());
+      project(imported, uid(), imported.rooms.length > 1);
     } catch (e) {
       fail((e as Error).message);
     }
@@ -526,6 +558,12 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                 <button onClick={() => project(sample())}>
                   <Box />
                   Örnek evi aç
+                </button>
+                <button
+                  onClick={() => project(uniqueName(daire()), uid(), true)}
+                >
+                  <LayoutGrid />
+                  110 m² · 3+1 daire
                 </button>
                 <hr />
                 <small>Bu tarayıcıdaki projeler</small>
@@ -758,22 +796,54 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                           "#636b62",
                         ]}
                       />
+                      <div
+                        className="floor-options"
+                        role="group"
+                        aria-label="Zemin kaplaması"
+                      >
+                        <button
+                          aria-pressed={!room.finish}
+                          onClick={() =>
+                            replace({ ...room, finish: undefined })
+                          }
+                        >
+                          Parke
+                        </button>
+                        <button
+                          aria-pressed={room.finish === "tile"}
+                          onClick={() => replace({ ...room, finish: "tile" })}
+                        >
+                          Seramik
+                        </button>
+                      </div>
                       <Colors
-                        label="Parke rengi"
+                        label={room.finish ? "Seramik rengi" : "Parke rengi"}
                         value={room.floor}
                         change={(floor) => replace({ ...room, floor })}
-                        colors={[
-                          "#deb991",
-                          "#f2dfbd",
-                          "#d8c3a4",
-                          "#bba288",
-                          "#ae8056",
-                          "#785841",
-                          "#50413a",
-                        ]}
+                        colors={
+                          room.finish
+                            ? [
+                                "#e4dfd7",
+                                "#d5cec0",
+                                "#c3c9c5",
+                                "#d1bcb3",
+                                "#979e97",
+                                "#777a77",
+                                "#504f4d",
+                              ]
+                            : [
+                                "#deb991",
+                                "#f2dfbd",
+                                "#d8c3a4",
+                                "#bba288",
+                                "#ae8056",
+                                "#785841",
+                                "#50413a",
+                              ]
+                        }
                       />
                       <div
-                        className="wood"
+                        className={room.finish ? "wood tiles" : "wood"}
                         style={{ backgroundColor: room.floor }}
                       ></div>
                       <button
@@ -782,7 +852,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                           replace({
                             ...room,
                             wall: "#f2ece1",
-                            floor: "#deb991",
+                            floor: room.finish ? "#d5cec0" : "#deb991",
                           })
                         }
                       >
@@ -951,7 +1021,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       {modal === "new" && (
         <BlankProject
           close={() => dialog(null)}
-          create={(next) => project(next, uid(), true)}
+          create={(next) => project(uniqueName(next), uid(), true)}
         />
       )}
       {modal === "rename" && (

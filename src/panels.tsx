@@ -23,7 +23,14 @@ import {
   ScanSearch,
   PanelLeftClose,
 } from "lucide-react";
-import { catalog, categories, fmt, meters } from "./catalog";
+import {
+  allowsBlindCorner,
+  catalog,
+  categories,
+  fmt,
+  meters,
+  hasCounter,
+} from "./catalog";
 import { Icon, Colors, Field } from "./common";
 import type { Kind, Item, Project, Room } from "./types";
 import { area, bounds, isWall, doorWarning } from "./geometry";
@@ -82,6 +89,12 @@ export function Catalog({
               wardrobe: "yatak odası dolabı",
               kitchen: "tezgah dolap",
               dining: "yemek masası sandalye",
+              ovalDining: "oval masa yemek masası sandalye",
+              officeChair: "ofis koltuğu çalışma sandalyesi döner sandalye",
+              workstation: "çalışma masası bilgisayar masası ekran monitör",
+              vanity: "ayna aynalı şifonyer",
+              sinkUnit: "mutfak dolabı lavabo musluk evye eviye",
+              hobUnit: "mutfak dolabı ocak ankastre",
               nightstand: "komidin",
               loveseat: "koltuk",
             } as Partial<Record<Kind, string>>
@@ -311,12 +324,12 @@ export function Details({
                   : ""}
               </p>
             )}
-            {i.doors > 0 && (
+            {(i.doors > 0 || allowsBlindCorner(i.kind)) && (
               <div className="fields">
                 <Field
                   label="Kapak sayısı"
                   unit="adet"
-                  min={1}
+                  min={allowsBlindCorner(i.kind) ? 0 : 1}
                   step={1}
                   max={24}
                   value={i.doors}
@@ -324,7 +337,21 @@ export function Details({
                 />
               </div>
             )}
-            {i.kind === "kitchen" && (
+            {allowsBlindCorner(i.kind) && (
+              <p className="description">
+                {i.doors === 0
+                  ? "Kör köşe modülü. Ön yüzü düz ve kulpsuz."
+                  : "Kör köşe oluşturmak için kapak sayısını 0 yapın."}
+              </p>
+            )}
+            {(i.kind === "sinkUnit" || i.kind === "hobUnit") && (
+              <p className="description">
+                Yüksekliğe {i.kind === "sinkUnit" ? "musluk" : "ocak"} dahildir.
+                Tezgâh yüzeyi{" "}
+                {fmt((i.h * 90) / (i.kind === "sinkUnit" ? 126 : 91.5))} cm.
+              </p>
+            )}
+            {hasCounter(i.kind) && (
               <Colors
                 label="Tezgâh"
                 value={i.counter}
@@ -495,7 +522,7 @@ export function Rooms({
         <div>
           <strong>Tüm ev</strong>
           <small>
-            {rooms.length} oda · {fmt(total)} m²
+            {rooms.length} bölüm · {fmt(total)} m²
           </small>
         </div>
         <ChevronRight />

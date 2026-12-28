@@ -50,3 +50,12 @@ writeFileSync(
       '<template id="third-party-notices">' + credits + "</template></body>",
   ),
 );
+
+// Standalone review copy opens directly on the furnished 110 m² project.
+writeFileSync(
+  resolve("dist/Forma-110.html"),
+  read(resolve("dist/Forma.html"), "utf8").replace(
+    "<head>",
+    '<head><meta name="forma-daire" content="110">',
+  ),
+);

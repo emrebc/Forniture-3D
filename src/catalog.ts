@@ -41,6 +41,12 @@ const list: Entry[] = [
   ["side", "Yan sehpa", 48, 48, 53, "#8d5b3d", 2],
   ["roundTable", "Yuvarlak masa", 110, 110, 76, "#c8996a", 2],
   ["kitchen", "Mutfak dolabı", 240, 62, 90, "#819184", 5, 0, 4],
+  ["ovalDining", "Oval yemek takımı", 245, 180, 90, "#b68459", 2],
+  ["officeChair", "Çalışma koltuğu", 60, 60, 106, "#465550", 1],
+  ["workstation", "Bilgisayarlı masa", 150, 70, 125, "#bc9166", 2],
+  ["vanity", "Makyaj masası", 110, 46, 150, "#c69d76", 2],
+  ["sinkUnit", "Evyeli tezgâh", 120, 62, 126, "#819184", 5, 0, 2],
+  ["hobUnit", "Ocaklı tezgâh", 120, 62, 91.5, "#819184", 5, 0, 2],
   ["fridge", "Buzdolabı", 75, 70, 185, "#9b9f9f", 5],
   ["cabinet", "Dolap", 104, 44, 110, "#c69e73", 4, 0, 2],
   ["shelf", "Kitaplık", 100, 32, 190, "#ba8961", 4],
@@ -66,6 +72,10 @@ export const catalog = list.map(
     doors,
   }),
 );
+export const allowsBlindCorner = (kind: Kind) =>
+  kind === "kitchen" || kind === "wardrobe";
+export const hasCounter = (kind: Kind) =>
+  kind === "kitchen" || kind === "sinkUnit" || kind === "hobUnit";
 export function createItem(
   kind: Kind,
   x = 0,

@@ -1,5 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, Box, FolderOpen, Rotate3D, Upload } from "lucide-react";
+import {
+  ArrowRight,
+  Box,
+  LayoutGrid,
+  FolderOpen,
+  Rotate3D,
+  Upload,
+} from "lucide-react";
 import { logo } from "./assets";
 import { sample, uid } from "./catalog";
 import { Dialog } from "./common";
@@ -128,10 +135,11 @@ function Demo() {
 }
 
 interface WelcomeProps {
+  apartment: () => void;
   start: () => void;
-  open: (project: Project, id: string) => void;
+  open: (project: Project, id: string, fresh?: boolean) => void;
 }
-export default function Welcome({ start, open }: WelcomeProps) {
+export default function Welcome({ start, open, apartment }: WelcomeProps) {
   const [library, show] = useState(false),
     [message, error] = useState("");
   const picker = useRef<HTMLInputElement>(null);
@@ -144,7 +152,8 @@ export default function Welcome({ start, open }: WelcomeProps) {
     try {
       if (file.size > projectLimits.bytes)
         throw new Error("Proje dosyası 5 MB sınırını aşıyor.");
-      open(parseProject(await file.text()), uid());
+      const imported = parseProject(await file.text());
+      open(imported, uid(), imported.rooms.length > 1);
     } catch (e) {
       error((e as Error).message);
     }
@@ -236,6 +245,10 @@ export default function Welcome({ start, open }: WelcomeProps) {
           >
             <Box />
             Örnek evi aç
+          </button>
+          <button className="outline wide" onClick={apartment}>
+            <LayoutGrid />
+            110 m² · 3+1 daire
           </button>
           {message && (
             <p role="alert" className="error">

@@ -1,3 +1,4 @@
+import type { Cut } from "./section";
 import * as T from "three";
 import { Daylight } from "./daylight";
 import type { Point, Room } from "./types";
@@ -105,8 +106,34 @@ function boardTexture() {
   map.userData.shared = true;
   return map;
 }
-let boards: T.Texture;
-export function roomShape(r: Room, all: boolean) {
+function tileTexture() {
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 768;
+  const g = cv.getContext("2d")!;
+  let seed = 29;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = "#ada99f";
+  g.fillRect(0, 0, 768, 768);
+  for (let x = 0; x < 4; x++)
+    for (let y = 0; y < 4; y++) {
+      const value = Math.floor(234 + rand() * 11);
+      g.fillStyle = "rgb(" + value + " " + value + " " + value + ")";
+      g.fillRect(192 * x + 0.7, 192 * y + 0.7, 190.6, 190.6);
+    }
+  for (let k = 0; k < 34000; k++) {
+    g.fillStyle = rand() > 0.55 ? "#8c807508" : "#fffefa35";
+    g.fillRect(rand() * 768, rand() * 768, rand() * 3 + 0.5, rand() * 2 + 0.5);
+  }
+  const map = new T.CanvasTexture(cv);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.repeat.set(1 / 240, 1 / 240);
+  map.anisotropy = 4;
+  map.colorSpace = T.SRGBColorSpace;
+  map.userData.shared = true;
+  return map;
+}
+let boards: T.Texture, tiles: T.Texture;
+export function roomShape(r: Room, all: boolean, cuts?: (Cut | null)[]) {
   const obj = new T.Group();
   const ps = r.points.map((p) => new T.Vector2(p.x, -p.y)),
     shape = new T.Shape(ps);
@@ -120,7 +147,10 @@ export function roomShape(r: Room, all: boolean) {
   const flooring = new T.Mesh(
     new T.ShapeGeometry(shape),
     new T.MeshStandardMaterial({
-      map: (boards ??= boardTexture()),
+      map:
+        r.finish === "tile"
+          ? (tiles ??= tileTexture())
+          : (boards ??= boardTexture()),
       color: r.floor,
       roughness: 0.92,
     }),
@@ -160,6 +190,50 @@ export function roomShape(r: Room, all: boolean) {
       return b;
     };
     const sign = ny * Math.cos(a) - nx * Math.sin(a);
+    const spans = cuts?.[j];
+    if (spans) {
+      const height = Math.min(69, r.height);
+      for (const { start, end, opening } of spans) {
+        const x = (start + end - len) / 2;
+        if (opening) {
+          // A threshold and matching cut jambs mark the actual door opening.
+          const sill = wall(end - start, 1.6, size, 0.4, "#bf916b");
+          sill.position.x = x;
+          for (const offset of [-1, 1]) {
+            const trim = wall(
+              3.6,
+              height + 0.5,
+              size + 0.6,
+              height / 2,
+              "#ad7b55",
+            );
+            trim.position.x = x + offset * ((end - start) / 2 - 1.8);
+          }
+          continue;
+        }
+        const plaster = wall(end - start, height, size, height / 2, r.wall);
+        plaster.position.x = x;
+        plaster.castShadow = true;
+        const cap = wall(
+          end - start,
+          1.8,
+          size + 0.12,
+          height + 0.8,
+          "#f4eee4",
+        );
+        cap.position.x = x;
+        const plinth = wall(
+          end - start,
+          7,
+          1.6,
+          3.5,
+          "#fbf9ef",
+          -sign * (size / 2 + 0.8),
+        );
+        plinth.position.x = x;
+      }
+      continue;
+    }
     const tall = wall(len, r.height, size, r.height / 2, r.wall);
     const lower = wall(len, 20, size, -6, "#c6bbad");
     // Meet at the intersection of the offset edges, preserving exact inner dimensions.

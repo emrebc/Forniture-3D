@@ -1,6 +1,8 @@
 import { Builder, tint } from "./builder";
 import { brass, ink, linen, walnut } from "./lounge";
 import { bookStack, bouquet } from "./decor";
+import { sinkTop, hob } from "./counters";
+import { allowsBlindCorner, hasCounter } from "../catalog";
 import type { Item } from "../types";
 
 export function coffee(b: Builder, c: string) {
@@ -161,10 +163,11 @@ export function tv(b: Builder, c: string) {
 }
 
 export function cabinetry(b: Builder, item: Item) {
-  const kitchen = item.kind === "kitchen";
+  const kitchen = hasCounter(item.kind);
   const wardrobe = item.kind === "wardrobe";
   const c = item.color;
-  const count = Math.min(32, Math.max(1, Math.round(item.doors || 2)));
+  const blind = allowsBlindCorner(item.kind) && item.doors === 0;
+  const count = Math.min(24, Math.max(1, Math.round(item.doors)));
   const h = wardrobe ? 220 : kitchen ? 90 : 110;
   const d = wardrobe ? 60 : kitchen ? 62 : 44;
   const w = Math.max(44, Math.min(760, item.w));
@@ -189,6 +192,7 @@ export function cabinetry(b: Builder, item: Item) {
       0.64,
       wood,
     );
+    if (blind) continue;
     if (kitchen)
       b.box([x, top - 5, d / 2 + 0.9], [pw * 0.39, 1.4, 2], ink, 0.5, "metal");
     else {
@@ -202,6 +206,8 @@ export function cabinetry(b: Builder, item: Item) {
       );
     }
   }
+  if (item.kind === "sinkUnit") return sinkTop(b, w + 1.6, item.counter);
+  if (item.kind === "hobUnit") hob(b, w + 1.6);
   b.box(
     [0, (h + top) / 2, 0],
     [w + 1.6, h - top, d + 1],

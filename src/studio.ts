@@ -1,9 +1,16 @@
+import { planSection } from "./section";
 import * as T from "three";
 import { bounds, footprint, inside, isWall, flush } from "./geometry";
 import type { Item, Point, Room } from "./types";
 import { edges, world, lights, remove, roomShape, rad } from "./interior";
 import { meters, fmt } from "./catalog";
-import { area } from "./geometry";
+import {
+  planFloor,
+  roomBadge,
+  furniture,
+  perimeter,
+  isEntry,
+} from "./planSymbols";
 import { makeModel } from "./models";
 import { sharedDoors } from "./geometry";
 
@@ -16,6 +23,7 @@ export type View = {
 };
 export const home: View = { zoom: 1, az: 34, elev: 35, dx: 0, dy: 0 };
 export type Frame = {
+  cut?: boolean;
   compactPreview?: boolean;
   context?: Room[];
   fixed?: Room[];
@@ -230,13 +238,40 @@ export class Studio {
     const faces = rooms.map((r) => sharedDoors(r, f.context ?? rooms));
     const shared = new Set(faces.flat().map((entry) => entry.door.id));
 
+    // First composite all floors, then draw the common wall once at full width.
+    if (plan)
+      for (const r of rooms) {
+        planFloor(
+          g,
+          r,
+          world(r).map((p) => this.project(p)),
+          s,
+        );
+      }
     for (const r of rooms) {
       const pts = world(r);
+      const linked = faces[rooms.indexOf(r)];
+      const section =
+        all && f.cut && !plan && !top
+          ? planSection(
+              r,
+              rooms,
+              linked.map((l) => l.face),
+            )
+          : undefined;
       if (!plan) {
         const house = get(
           r.id,
-          JSON.stringify([r.points, r.wall, r.floor, r.height, all]),
-          () => roomShape(r, all),
+          JSON.stringify([
+            r.points,
+            r.wall,
+            r.floor,
+            r.finish,
+            r.height,
+            all,
+            section?.walls,
+          ]),
+          () => roomShape(r, all, section?.walls),
         );
         house.userData.day.update(r);
         house.position.set(r.x, 0, r.y);
@@ -246,16 +281,14 @@ export class Studio {
           g,
           pts.map((p) => this.project(p)),
         );
-        g.fillStyle = r.floor + "50";
-        g.fill();
         g.lineJoin = "round";
         g.lineWidth = Math.max(3, Math.min(14, 9 * s));
         g.strokeStyle =
           bad === r.id
             ? "#dc2820"
-            : all && f.focus === r.id
-              ? "#ea6a3a"
-              : "#52524f";
+            : all && f.fixed && f.focus === r.id
+              ? "#108750"
+              : "#4b4a46";
         g.stroke();
       }
       const items = [...r.items].sort((a, b) => a.base + a.h - b.base - b.h);
@@ -283,12 +316,19 @@ export class Studio {
             i.y + r.y,
           );
           obj.rotation.y = -rad(i.angle);
+          const mounted = i.kind === "cabinet" && i.base > 100 && flush(i, r);
           const cut =
-            (isWall(i.kind) || (i.kind === "beam" && !top && flush(i, r))) &&
+            (isWall(i.kind) ||
+              mounted ||
+              (i.kind === "beam" && !top && flush(i, r))) &&
             (top ||
               -Math.sin(rad(i.angle)) * vx + Math.cos(rad(i.angle)) * vy <
                 0.01);
-          obj.visible = !cut || active || v.elev > 83;
+          const sliced =
+            section &&
+            (mounted || isWall(i.kind) || i.kind === "beam") &&
+            section.clipped(i);
+          obj.visible = (!cut && !sliced) || active || v.elev > 83;
           if (obj.userData.error !== err) {
             obj.userData.error = err;
             obj.traverse((o) => {
@@ -299,14 +339,21 @@ export class Studio {
               }
             });
           }
-          if (!obj.visible && !f.compactPreview && !shared.has(i.id))
+          if (
+            !obj.visible &&
+            !mounted &&
+            !sliced &&
+            !f.compactPreview &&
+            !shared.has(i.id)
+          )
             this.floorMark(i, r, false, false, true);
         } else if (i.kind === "door")
           thresholds.push(() => this.doorSymbol(i, r, true));
         else this.symbol(i, r);
         if (active) marks.push(() => this.floorMark(i, r, err, true, false));
       }
-      for (const { owner, door, face } of faces[rooms.indexOf(r)]) {
+      for (const { owner, door, face } of linked) {
+        if (section?.clipped(face)) continue;
         if (plan) {
           if (!all) thresholds.push(() => this.doorSymbol(face, r, false));
           continue;
@@ -330,31 +377,17 @@ export class Studio {
         reverse.rotation.y = -rad(face.angle);
         reverse.scale.x = -1;
       }
-      if (all && plan) {
-        const b = bounds(pts),
-          p = this.project({ x: b.minX + b.w / 2, y: b.minY + b.d / 2 });
-        if (b.w * s > 23 && b.d * s > 18 && !selected) {
-          const max = Math.max(2, Math.floor((b.w * s - 22) / 7));
-          const label =
-            max < 4 || (r.name.length > max && /^Oda [0-9]+$/.test(r.name))
-              ? String(rooms.indexOf(r) + 1)
-              : r.name.length > max
-                ? r.name.slice(0, max - 1) + "…"
-                : r.name;
-          this.label(
-            p,
-            b.w * s > (r.name.length + 14) * 7
-              ? label + " · " + fmt(area(pts) / 1e4) + " m²"
-              : label,
-            0,
-            bad === r.id ? "#c83127" : r.id === f.focus ? "#bf4313" : "#282725",
-          );
-        }
-      }
+      if (all && plan && !selected)
+        roomBadge(g, r, s, this.project(r), rooms.indexOf(r), bad === r.id);
       if (measures && !all) this.dimensions(pts, vx, vy, plan, all);
     }
     thresholds.forEach((draw) => draw());
-    if (measures && all) this.dimensions(around, vx, vy, plan, false);
+    if (
+      measures &&
+      all &&
+      (!plan || !perimeter(g, rooms, around, this.project(around[0]), s, w, h))
+    )
+      this.dimensions(around, vx, vy, plan, false);
     if (!plan && this.gl) {
       for (const [id, { obj }] of this.cache)
         if (!live.has(id)) {
@@ -585,7 +618,8 @@ export class Studio {
     g.moveTo(w, -wall / 2);
     g.lineTo(w, depth);
     g.stroke();
-    g.lineWidth = 1.15;
+    g.lineWidth = Math.min(1.45, 0.7 + this.scale * 0.4);
+    g.strokeStyle = "#846c56";
     g.beginPath();
     if (swing) g.arc(0, depth, w, 0, Math.PI / 2);
     else {
@@ -593,6 +627,34 @@ export class Studio {
       g.lineTo(w, depth);
     }
     g.stroke();
+    if (this.frame.all && swing && isEntry(i)) {
+      const radius = Math.max(4, Math.min(8, w / 10));
+      const x = w / 2,
+        y = -wall / 2 - 3;
+      g.fillStyle = "#ae4825";
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x - radius, y - radius * 1.6);
+      g.lineTo(x + radius, y - radius * 1.6);
+      g.closePath();
+      g.fill();
+      const nx = Math.sin(rad(i.angle)),
+        ny = -Math.cos(rad(i.angle));
+      const padding = 39;
+      const tx = p.x + nx * (depth / 2 + padding),
+        ty = p.y + ny * (depth / 2 + padding);
+      if (tx > 22 && tx < this.w - 22 && ty > 12 && ty < this.h - 12) {
+        g.translate(x, -padding);
+        g.rotate(-rad(i.angle));
+        g.font =
+          "650 " +
+          Math.min(15, Math.max(11, 10 + this.scale * 3)) +
+          'px "Inter Variable", sans-serif';
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText("Giriş", 0, 0);
+      }
+    }
     g.restore();
   }
   symbol(i: Item, r: Room) {
@@ -603,6 +665,14 @@ export class Studio {
       g,
       footprint(i).map((p) => this.project(add(p, r))),
     );
+    if (i.kind === "cabinet" && i.base > 100) {
+      g.strokeStyle = "#716452ad";
+      g.setLineDash([4, 3]);
+      g.lineWidth = 1;
+      g.stroke();
+      g.restore();
+      return;
+    }
     if (i.kind === "beam") {
       // A dashed overhead footprint leaves the floor layout legible.
       g.fillStyle = "#aa805233";
@@ -632,137 +702,10 @@ export class Studio {
       g.restore();
       return;
     }
-    g.fillStyle = i.color;
-    g.strokeStyle = "#584536a0";
-    g.lineWidth = 1.15;
-    g.fill();
-    g.stroke();
-    g.clip();
     g.translate(center.x, center.y);
     g.rotate(rad(i.angle));
     g.scale(this.scale, this.scale);
-    g.lineWidth = 1.1 / this.scale;
-    g.strokeStyle = "#50423677";
-    g.fillStyle = "#ffffff52";
-    const w = i.w,
-      d = i.d;
-    const block = (x: number, y: number, ww: number, hh: number) => {
-      g.beginPath();
-      g.roundRect(
-        x - w / 2,
-        y - d / 2,
-        ww,
-        hh,
-        Math.min(Math.abs(ww), Math.abs(hh)) * 0.1,
-      );
-      g.fill();
-      g.stroke();
-    };
-    switch (i.kind) {
-      case "sofa":
-      case "armchair":
-      case "loveseat":
-      case "sectional": {
-        const n = i.kind === "armchair" ? 1 : i.kind === "loveseat" ? 2 : 3;
-        for (let j = 0; j < n; j++) {
-          const start = 0.08 + (0.84 * j) / n;
-          block(
-            w * start,
-            d * 0.19,
-            (w * 0.84) / n,
-            d * (j && i.kind === "sectional" ? 0.32 : 0.77),
-          );
-        }
-        break;
-      }
-      case "bed":
-        block(0.06 * w, 0.06 * d, 0.42 * w, 0.19 * d);
-        block(0.52 * w, 0.06 * d, 0.42 * w, 0.19 * d);
-        block(0.04 * w, 0.31 * d, 0.92 * w, 0.66 * d);
-        break;
-      case "rug":
-        block(0.035 * w, 0.05 * d, 0.93 * w, 0.9 * d);
-        break;
-      case "wardrobe":
-      case "kitchen":
-      case "cabinet":
-        for (let n = 0; n < i.doors; n++) {
-          const panel = w / i.doors;
-          block(n * panel, 0, panel, d);
-          g.fillStyle = "#63412d";
-          block((n + 0.34) * panel, d * 0.84, panel * 0.32, d * 0.055);
-          g.fillStyle = "#ffffff52";
-        }
-        break;
-      case "dining":
-        g.fillStyle = "#fff8e8ac";
-        for (const x of [0.09, 0.41, 0.73])
-          for (const y of [0.02, 0.74]) block(w * x, d * y, 0.18 * w, 0.24 * d);
-        g.fillStyle = "#9c653a";
-        block(0.06 * w, 0.19 * d, 0.88 * w, 0.62 * d);
-        g.fillStyle = "#fff0d966";
-        block(0.1 * w, 0.23 * d, 0.8 * w, 0.54 * d);
-        break;
-      case "chair":
-        block(0.04 * w, 0.03 * d, 0.92 * w, 0.13 * d);
-        block(0.08 * w, 0.21 * d, 0.84 * w, 0.74 * d);
-        break;
-      case "side":
-      case "nightstand":
-      case "coffee":
-      case "desk": {
-        block(0.035 * w, 0.06 * d, 0.93 * w, 0.88 * d);
-        if (i.decor) {
-          g.fillStyle = "#f8edda";
-          g.beginPath();
-          g.arc(0.12 * w, 0, Math.min(w, d) * 0.16, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
-        }
-        break;
-      }
-      case "shelf":
-      case "tv":
-        block(w * 0.03, d * 0.08, w * 0.94, d * 0.84);
-        g.fillStyle = "#40372f";
-        block(w * 0.12, d * 0.25, w * 0.76, d * 0.17);
-        break;
-      case "fridge":
-        block(w * 0.04, d * 0.04, w * 0.92, d * 0.74);
-        block(w * 0.04, d * 0.8, w * 0.92, d * 0.17);
-        break;
-      case "lamp":
-        g.beginPath();
-        g.arc(0, 0, w * 0.15, 0, Math.PI * 2);
-        g.fill();
-        g.stroke();
-        break;
-      case "plant": {
-        g.scale(w, d);
-        g.lineWidth = 1 / (this.scale * Math.min(w, d));
-        g.fillStyle = "#5a734a";
-        for (let k = 0; k < 10; k++) {
-          g.rotate(2.4);
-          g.beginPath();
-          g.ellipse(0, 0.2, 0.13, k % 2 ? 0.28 : 0.22, 0, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
-        }
-        break;
-      }
-      case "window":
-      case "curtain":
-        block(0, d * 0.32, w, 0.35 * d);
-        break;
-      case "column":
-        g.beginPath();
-        g.moveTo(-w / 2, -d / 2);
-        g.lineTo(w / 2, d / 2);
-        g.moveTo(-w / 2, d / 2);
-        g.lineTo(w / 2, -d / 2);
-        g.stroke();
-        break;
-    }
+    furniture(g, i, this.scale);
     g.restore();
   }
   snapshot() {

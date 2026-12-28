@@ -1,4 +1,4 @@
-import { catalog } from "./catalog";
+import { allowsBlindCorner, catalog, hasCounter } from "./catalog";
 import { roomError } from "./geometry";
 import type { Item, Point, Project, Room } from "./types";
 
@@ -119,7 +119,10 @@ export function parseProject(raw: string): Project {
     const o = record(value, "Eşya");
     const kind = catalog.find((entry) => entry.kind === o.kind)?.kind;
     if (!kind) throw new Error("Katalogda bulunmayan bir eşya türü var.");
-    const minDoors = ["wardrobe", "kitchen", "cabinet"].includes(kind) ? 1 : 0;
+    const minDoors =
+      !allowsBlindCorner(kind) && (kind === "cabinet" || hasCounter(kind))
+        ? 1
+        : 0;
     const doors = numberIn(
       o.doors,
       "Kapak sayısı",
@@ -166,6 +169,7 @@ export function parseProject(raw: string): Project {
           ...point(r),
           height: dimension(r.height, "Tavan yüksekliği"),
           floor: color(r.floor, "Zemin"),
+          ...(r.finish === "tile" ? { finish: "tile" as const } : {}),
           wall: color(r.wall, "Duvar"),
           points: list(r.points, "Köşe", 3, projectLimits.points).map((p) =>
             point(record(p, "Köşe")),

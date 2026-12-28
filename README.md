@@ -15,6 +15,17 @@ npm start
 
 Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL 2 gerekir. Üretim paketini oluşturmak için `npm run build`, önizlemek için `npm run preview` kullanın. `npm run portable` ile üretilen `dist/Forma.html` tek başına açılır ve internet gerektirmez. GitHub Actions başarılı olduğunda bu dosyayı Forma adlı çıktı paketinden indirebilirsiniz.
 
+## Eşyalı 3+1 daire
+
+**Proje aç → 110 m² · 3+1 daire** ile üzerinde çalışabileceğiniz yeni bir kopya açılır. Daire 11 × 10 m iç ölçüye sahiptir. Net alan hesabına duvar kalınlıkları dahil değildir. Sağdaki girişten başlayan ters L biçimli hol, yedi bölüme açılır. Üçüncü oda giyinme odası olarak düzenlenmiştir. Banyo ve küçük WC mobilyasızdır.
+
+- Yerel uygulama adresinin sonuna `?plan=110&view=2d` veya `?plan=110&view=3d` eklediğinizde doğrudan aynı kayıtlı dairenin ilgili görünümü açılır. `npm run portable` ayrıca bu daireyle açılan `dist/Forma-110.html` dosyasını üretir.
+- **Tüm ev → 3B Görünüm** ekranında sağ üstteki kesit düğmesiyle iç duvarları alçaltıp yükseltebilirsiniz. Kesit görünümünde ortak kapı açıklıkları korunur. Tek odada duvarlar normal yüksekliğinde görünür.
+- **Yüzeyler** panelinde parke veya 60 × 60 cm seramik seçebilirsiniz. Mutfak ve gardırop köşelerinde kapak sayısını sıfır yaparak kör köşe oluşturabilirsiniz. İki kolun kapak sayıları ayrı ayrı değiştirilebilir.
+- **Dışa aktar** menüsü, ekrandaki görünümü PNG veya bütün daireyi düzenlenebilir JSON dosyası olarak kaydeder. Dosya içe aktarıldığında birden fazla oda varsa tam kat planı açılır.
+
+![110 metrekarelik eşyalı dairenin kesit görünümü](docs/daire.png)
+
 ## İlk plan
 
 1. Karşılama sayfasında örnek salonu sürükleyerek döndürün. Klavyeyle yön tuşlarını kullanabilir, çift tıklayarak veya Home tuşuyla başlangıç açısına dönebilirsiniz. Demo tarayıcıya proje kaydetmez.
@@ -66,6 +77,8 @@ Kayıtlar tarayıcı ve adres bazındadır. Tarayıcı verileri silindiğinde, �
 Planın iç ölçüleri santimetre, alanlar m² cinsindedir. X sağa, Y aşağı doğru büyür. Eşya konumu merkezden, yükseklik zeminden hesaplanır. Oda içleri kesişemez, ortak sınırlar kabul edilir. Tek katlı planda en çok 30 oda, odada 150 ve projede toplam 600 eşya bulunabilir.
 
 Çarpışma denetimi döndürülmüş taban alanını ve düşey yüksekliği kullanır. L koltukta boş köşe, dairesel modellerde elips dikkate alınır. Diğer modellerin kapladığı alan genel olarak dış ölçü kutusudur. Bu yüzden bir sandalyeyi masanın altına sürme gibi iç içe geçmeler sınırlandırılır. Zemindeki 5 cm ve daha ince halıların üstüne mobilya konabilir. Kapı kanadının açılma alanındaki engeller uyarı verir. Kapalı kanada fiilen temas eden katılar reddedilir.
+
+Örnek daire için otomatik testler, kapılar açıkken 60 cm çapında bir diskin 5 cm aralıklı bir ızgarada eşiklere ve seçilen mobilyalara erişimini sınar. Bu kontrol erişilebilirlik veya mevzuat uygunluğu belgesi sağlamaz.
 
 Kapılar ve pencereler duvara yerleşen modellerdir. Duvar kalınlıkları ve kesitler görselleştirme amaçlıdır. Mobilya ve oda ölçüleri planlama içindir. Uygulama statik hesap veya imalat çizimi üretmez.
 

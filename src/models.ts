@@ -27,6 +27,13 @@ import {
   tv,
 } from "./models/tables";
 
+import {
+  officeChair,
+  ovalDining,
+  vanity,
+  workstation,
+} from "./models/furnished";
+
 /** Models are pivoted at the center of the base. +Z is forward, +Y up. */
 export function makeModel(item: Item, decor = false) {
   const b = new Builder();
@@ -64,6 +71,18 @@ export function makeModel(item: Item, decor = false) {
     case "dining":
       dining(b, c);
       break;
+    case "ovalDining":
+      ovalDining(b, c);
+      break;
+    case "vanity":
+      vanity(b, c);
+      break;
+    case "workstation":
+      workstation(b, c);
+      break;
+    case "officeChair":
+      officeChair(b, c);
+      break;
     case "roundTable":
       roundTable(b, c);
       break;
@@ -76,6 +95,8 @@ export function makeModel(item: Item, decor = false) {
     case "cabinet":
     case "wardrobe":
     case "kitchen":
+    case "sinkUnit":
+    case "hobUnit":
       cabinetry(b, item);
       break;
     case "fridge":

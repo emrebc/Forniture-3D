@@ -9,7 +9,11 @@ export type Kind =
   | "lamp"
   | "side"
   | "dining"
+  | "ovalDining"
   | "chair"
+  | "officeChair"
+  | "workstation"
+  | "vanity"
   | "desk"
   | "shelf"
   | "bed"
@@ -17,6 +21,8 @@ export type Kind =
   | "wardrobe"
   | "cabinet"
   | "kitchen"
+  | "sinkUnit"
+  | "hobUnit"
   | "fridge"
   | "curtain"
   | "door"
@@ -49,6 +55,7 @@ export type Room = Point & {
   points: Point[];
   height: number;
   floor: string;
+  finish?: "tile";
   wall: string;
   items: Item[];
 };

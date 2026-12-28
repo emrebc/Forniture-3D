@@ -30,7 +30,10 @@ describe("Forma file import and browser recovery", () => {
       r.items = [item!];
       return r;
     });
-    expect(parse(project(...rooms))).toStrictEqual(project(...rooms));
+    for (let i = 0; i < rooms.length; i += projectLimits.rooms) {
+      const batch = project(...rooms.slice(i, i + projectLimits.rooms));
+      expect(parse(batch)).toStrictEqual(batch);
+    }
   });
   it("drops fields outside the schema at every level", () => {
     const p = single();
@@ -162,9 +165,20 @@ describe("Forma file import and browser recovery", () => {
       expect(() => parse(project(makeRoom({ wall: color })))).toThrow(/renk/);
     }
   });
-  it("limits cabinet door counts to whole numbers 1 to 24", () => {
-    for (const kind of ["kitchen", "cabinet", "wardrobe"] as const) {
-      for (const doors of [0, 1.5, 25])
+  it("allows zero doors only for blind corners and limits counts to whole numbers up to 24", () => {
+    for (const kind of [
+      "kitchen",
+      "cabinet",
+      "wardrobe",
+      "hobUnit",
+      "sinkUnit",
+    ] as const) {
+      if (kind === "kitchen" || kind === "wardrobe")
+        expect(parse(single({ kind, doors: 0 })).rooms[0].items[0].doors).toBe(
+          0,
+        );
+      else expect(() => parse(single({ kind, doors: 0 }))).toThrow(/Kapak/);
+      for (const doors of [-1, 1.5, 25])
         expect(() => parse(single({ kind, doors }))).toThrow(/Kapak/);
       expect(parse(single({ kind, doors: 24 })).rooms[0].items[0].doors).toBe(
         24,

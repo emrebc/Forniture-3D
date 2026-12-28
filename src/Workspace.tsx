@@ -15,6 +15,7 @@ import {
   Minimize,
   Eye,
   EyeOff,
+  PanelsTopLeft,
   TriangleAlert,
   Box,
   Move,
@@ -85,6 +86,15 @@ export function sized(kind: Kind, r: Room) {
   }
   return item;
 }
+function firstView(room: Room, all: boolean, plan: boolean) {
+  if (plan) return home;
+  if (all) return { ...home, elev: 57, az: 25 };
+  const sink = room.items.find((i) => i.kind === "sinkUnit");
+  if (sink) return { ...home, az: 32 - sink.angle, elev: 41 };
+  const bed = room.items.find((i) => i.kind === "bed");
+  if (bed) return { ...home, az: 46 - bed.angle, elev: 39 };
+  return home;
+}
 export function Workspace({
   reopen,
   invalid,
@@ -116,9 +126,11 @@ export function Workspace({
     touches = useRef(new Map<number, Point>()),
     space = useRef(false);
   const tapped = useRef<{ id: string; time: number }>({ id: "", time: 0 });
-  const [v, view] = useState(home),
+  const fitView = firstView(room, all, plan);
+  const [v, view] = useState(fitView),
     [measures, measure] = useState(true),
     [walls, toggle] = useState(true),
+    [cut, setCut] = useState(true),
     [full, expand] = useState(false);
   const [ruler, setRuler] = useState<Point[]>([]),
     [support, supported] = useState(true);
@@ -197,7 +209,9 @@ export function Workspace({
         !document.querySelector("dialog[open]") &&
         !/INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName)
       )
-        view(home);
+        view(
+          firstView(scene.frame.rooms[0], scene.frame.all, scene.frame.plan),
+        );
       if (e.code === "Space") space.current = e.type === "keydown";
       if (e.key === "Escape") {
         expand(false);
@@ -223,7 +237,7 @@ export function Workspace({
     };
   }, []);
   useLayoutEffect(() => {
-    view(all && !plan ? { ...home, elev: 59, az: 27 } : home);
+    view(fitView);
   }, [focus, plan]);
   // After adding a detail, face the edited wall on the next 3D view.
   useLayoutEffect(() => {
@@ -268,6 +282,7 @@ export function Workspace({
       measures,
       focus: room.id,
       showWalls: walls,
+      cut: cut && all && rooms.length > 1 && walls,
       ruler,
     });
   }, [
@@ -279,6 +294,7 @@ export function Workspace({
     sel,
     measures,
     walls,
+    cut,
     ruler,
     support,
     active,
@@ -447,9 +463,9 @@ export function Workspace({
     const kind = Array.from(e.dataTransfer.types)
       .find((m) => m.startsWith("application/forma-"))
       ?.slice(18);
-    const type = kind === "roundtable" ? "roundTable" : kind;
-    if (!type || !catalog.some((c) => c.kind === type)) return;
-    const item = dragKind || sized(type as Kind, room);
+    const type = catalog.find((c) => c.kind.toLowerCase() === kind)?.kind;
+    if (!type) return;
+    const item = dragKind || sized(type, room);
     if (!dragKind) setKind(item);
     const target = at(item, ground);
     if (drop) {
@@ -524,6 +540,14 @@ export function Workspace({
         {!plan && (
           <>
             <i />
+            {all && rooms.length > 1 && walls && (
+              <Icon
+                icon={PanelsTopLeft}
+                active={cut}
+                label={cut ? "İç duvarları yükselt" : "İç duvarları alçalt"}
+                action={() => setCut(!cut)}
+              />
+            )}
             <Icon
               label={walls ? "Duvarları gizle" : "Duvarları göster"}
               action={() => toggle(!walls)}
@@ -628,7 +652,11 @@ export function Workspace({
           action={() => view({ ...v, zoom: limit(v.zoom * 1.2, 0.22, 6) })}
         />
         <i />
-        <Icon label="Ekrana sığdır (F)" icon={Scan} action={() => view(home)} />
+        <Icon
+          label="Ekrana sığdır (F)"
+          icon={Scan}
+          action={() => view(fitView)}
+        />
       </div>
       {(title || msg || !support) && (
         <div role="status" className={"notice " + (msg ? "warning" : "")}>
