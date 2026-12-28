@@ -886,3 +886,58 @@
     gap: 3px;
   }
 }
+
+.re-dialog .re-erase {
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--re-line);
+  background: white;
+  font-size: 12px;
+  font-weight: 560;
+  color: #953427;
+}
+.re-dialog .re-erase:hover:not(:disabled) {
+  border-color: #ecc6bd;
+  background: #fff1ec;
+}
+.re-dialog .re-door-list .re-input > svg:first-child {
+  left: 11px;
+  right: auto;
+  color: var(--re-coral);
+}
+.re-door-list select {
+  padding-left: 35px;
+  font-weight: 600;
+}
+.re-door[role="button"] {
+  cursor: pointer;
+}
+.re-door[role="button"]:is(:hover, :focus-visible) {
+  color: var(--re-accent);
+}
+.re-draw[data-open="true"] :is(.re-edge, .re-label) {
+  cursor: pointer;
+}
+@media (max-width: 880px) and (min-width: 691px), (max-width: 510px) {
+  .re-dialog .re-erase {
+    width: 36px;
+    padding: 0;
+  }
+  .re-erase span {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .re-workspace > .re-strip:first-child {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .re-dialog .re-erase {
+    width: 32px;
+  }
+  .re-dialog .re-toggle {
+    width: auto;
+    padding-inline: 6px;
+  }
+}

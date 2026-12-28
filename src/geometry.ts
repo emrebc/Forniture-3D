@@ -104,6 +104,20 @@ function touches(a: Point, b: Point, c: Point, d: Point) {
   );
 }
 
+// Check only the drawn segments. An open path has no implicit closing wall.
+export function openPathCrosses(pts: Point[]) {
+  for (let j = 1; j < pts.length; j++) {
+    const a = pts[j - 1],
+      b = pts[j];
+    if (j > 1 && (onSegment(b, pts[j - 2], a) || onSegment(pts[j - 2], a, b)))
+      return true;
+    for (let k = 1; k < j - 1; k++) {
+      if (touches(pts[k - 1], pts[k], a, b)) return true;
+    }
+  }
+  return false;
+}
+
 export function polygonError(pts: Point[]): string | null {
   if (pts.length < 3) return "Odayı kapatmak için en az üç köşe ekleyin.";
   if (!pts.every(finite)) return "Köşe ölçülerini kontrol edin.";

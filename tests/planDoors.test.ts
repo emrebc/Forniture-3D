@@ -12,8 +12,35 @@ import {
   startDoor,
 } from "../src/PlanDoors";
 import { wallFrame } from "../src/wallMath";
+import { changeDoorKind } from "../src/planDoorsMath";
 
 describe("Planda kapı yerleşimi", () => {
+  it("mevcut kapıyı sürgülü yaparken kimlik, özel ad, ölçüler ve duvar konumunu korur", () => {
+    const room = blankRoom();
+    const original = createItem("door", 150, 5, {
+      name: "Avlu",
+      w: 102,
+      h: 204,
+    });
+    room.items = [original];
+    const state = startDoor(room, 0, original);
+    const next = changeDoorKind(room, state, "balcony");
+    const { error, item } = doorPreview(room, next);
+    expect(error).toBeNull();
+    expect(item).toMatchObject({
+      id: original.id,
+      name: "Avlu",
+      w: 102,
+      h: 204,
+      x: 150,
+      y: 7,
+      d: 14,
+      kind: "balcony",
+    });
+    expect(doorPreview(room, changeDoorKind(room, next, "door")).item).toEqual(
+      original,
+    );
+  });
   it("iki çizim yönünde de A'dan kapı kenarına kadar ölçer ve içe açılır", () => {
     const room = blankRoom("Salon", 400, 350, -600, 120);
     for (const points of [room.points, [...room.points].reverse()]) {

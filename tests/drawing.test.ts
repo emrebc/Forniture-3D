@@ -9,10 +9,34 @@ import {
   setLength,
   indent,
   closeCorners,
+  eraseSegment,
+  joinPath,
 } from "../src/drawing";
 const frame = { minX: -20, minY: 50, w: 400, d: 300 };
 const rect = preset(frame);
 describe("oda düzenleyici", () => {
+  it("kapalı plandan yalnız seçilen duvarı çıkarır", () => {
+    for (let k = 0; k < rect.length; k++) {
+      const { points, tail } = eraseSegment(rect, k, false);
+      expect(points).toHaveLength(4);
+      expect(points[0]).toEqual(rect[(k + 1) % 4]);
+      expect(points.at(-1)).toEqual(rect[k]);
+      expect(tail).toEqual([]);
+    }
+  });
+  it("açık çizimde ilk ve son parçayı silerken kalan köşelerin yerini değiştirmez", () => {
+    expect(eraseSegment(rect, 0, true).points).toEqual(rect.slice(1));
+    expect(eraseSegment(rect, 2, true).points).toEqual(rect.slice(0, -1));
+    expect(eraseSegment(rect.slice(0, 1), 0, true).points).toEqual([]);
+  });
+  it("U biçiminde katlanacak duvarı yeni uç için saklar", () => {
+    const { points, tail } = eraseSegment(rect, 1, true);
+    expect(points).toEqual(rect.slice(0, 2));
+    expect(tail).toEqual(rect.slice(2));
+    const edited = joinPath([...points, { x: 380, y: 200 }], tail);
+    expect(edited.at(-1)).toEqual({ x: -20, y: 200 });
+    expect(area(edited)).toBe(60000);
+  });
   it("dört köşeyi de doğru ölçülerde L planına dönüştürür", () => {
     for (const right of [true, false])
       for (const bottom of [true, false]) {

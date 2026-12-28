@@ -58,6 +58,8 @@ export function startPlan(room: Room, neighbors: Room[] = [], fromId?: string) {
     fromId,
     index: rooms.findIndex((r) => r.id === room.id),
     points: room.points,
+    doorOutline: room.points,
+    tail: [] as Point[],
     height: room.height,
     open: room.points.length === 0,
   };

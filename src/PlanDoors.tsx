@@ -1,7 +1,8 @@
 import { ChevronDown, Trash2 } from "lucide-react";
 import { fmt } from "./catalog";
 import { distance } from "./drawing";
-import { cm, doorMeasurements, startDoor } from "./planDoorsMath";
+import { cm, doorMeasurements, changeDoorKind } from "./planDoorsMath";
+import type { PointerEvent } from "react";
 import type { DoorState } from "./planDoorsMath";
 import type { Item, Point, Room } from "./types";
 import "./plan-doors.css";
@@ -72,31 +73,28 @@ export function DoorFields({
           </button>
         )}
       </div>
-      {!editing && (
-        <label className="re-field">
-          <span>Kapı tipi</span>
-          <span className="re-input">
-            <select
-              aria-label="Kapı tipi"
-              value={state.item.kind}
-              onChange={(e) =>
-                change(
-                  startDoor(
-                    room,
-                    state.index,
-                    undefined,
-                    e.target.value === "balcony" ? "balcony" : "door",
-                  ),
-                )
-              }
-            >
-              <option value="door">İç kapı</option>
-              <option value="balcony">Balkon kapısı · sürgülü</option>
-            </select>
-            <ChevronDown size={15} />
-          </span>
-        </label>
-      )}
+      <label className="re-field">
+        <span>Kapı tipi</span>
+        <span className="re-input">
+          <select
+            aria-label="Kapı tipi"
+            value={state.item.kind}
+            onChange={(e) =>
+              change(
+                changeDoorKind(
+                  room,
+                  state,
+                  e.target.value === "balcony" ? "balcony" : "door",
+                ),
+              )
+            }
+          >
+            <option value="door">İç kapı</option>
+            <option value="balcony">Balkon kapısı · sürgülü</option>
+          </select>
+          <ChevronDown size={15} />
+        </span>
+      </label>
       <label className="re-field">
         <span>Seçili duvar</span>
         <span className="re-input">
@@ -151,22 +149,56 @@ export function DoorSymbol({
   screen,
   scale,
   status,
+  select,
 }: {
   item: Item;
   screen: (p: Point) => Point;
   scale: number;
   status: "stored" | "valid" | "invalid" | "neighbor";
+  select?: (e?: PointerEvent<SVGGElement>) => void;
 }) {
   const p = screen(item);
   const w = item.w * scale,
     d = item.d * scale;
   const active = status === "valid" || status === "invalid";
+  const interaction = select
+    ? {
+        role: "button",
+        tabIndex: 0,
+        "aria-label": item.name + " düzenle",
+        onPointerDown: (e: PointerEvent<SVGGElement>) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          e.stopPropagation();
+          e.preventDefault();
+          select(e);
+        },
+        onKeyDown: (e: import("react").KeyboardEvent<SVGGElement>) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.stopPropagation();
+            select();
+          }
+        },
+      }
+    : {};
+  const hitArea = select && (
+    <rect
+      className="re-door-target"
+      x={-w / 2}
+      y={-Math.max(d + 12, 26) / 2}
+      width={w}
+      height={Math.max(d + 12, 26)}
+      fill="transparent"
+      stroke="none"
+    />
+  );
   if (item.kind === "balcony")
     return (
       <g
         className="re-door"
         data-status={status}
-        pointerEvents="none"
+        pointerEvents={select ? "visiblePainted" : "none"}
+        {...interaction}
         transform={`translate(${p.x} ${p.y}) rotate(${item.angle})`}
         stroke="currentColor"
         fill="none"
@@ -190,6 +222,7 @@ export function DoorSymbol({
           fill="#c2e1e3"
         />
         <path d={`M${-w * 0.36} ${d / 2 + 10}h${w * 0.28}l-5 -4m5 4l-5 4`} />
+        {hitArea}
       </g>
     );
   // Draw relative to the inside hinge, matching the sweep in geometry.doorWarning.
@@ -197,7 +230,8 @@ export function DoorSymbol({
     <g
       className="re-door"
       data-status={status}
-      pointerEvents="none"
+      pointerEvents={select ? "visiblePainted" : "none"}
+      {...interaction}
       transform={`translate(${p.x} ${p.y}) rotate(${item.angle}) translate(${-w / 2} ${d / 2})`}
       stroke="currentColor"
       fill="none"
@@ -229,6 +263,7 @@ export function DoorSymbol({
         d={`M0 ${-d - 2} V${w} M${w} ${-d - 2} V0`}
         strokeWidth={active ? 3 : 2.5}
       />
+      {select && <g transform={`translate(${w / 2} ${-d / 2})`}>{hitArea}</g>}
       {active && w > 14 && (
         <circle
           cx={w / 2}

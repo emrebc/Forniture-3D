@@ -1,4 +1,4 @@
-import { createItem } from "./catalog";
+import { createItem, catalog } from "./catalog";
 import { distance, precision } from "./drawing";
 import { footprint, placementError } from "./geometry";
 import type { Item, Point, Room } from "./types";
@@ -86,6 +86,27 @@ export function aimDoor(room: Room, state: DoorState, point: Point): DoorState {
     Math.min(lengthAt(room, index) - w, Math.round(along - w / 2)),
   );
   return { ...state, index, offset: cm(offset) };
+}
+
+export function changeDoorKind(
+  room: Room,
+  state: DoorState,
+  kind: "door" | "balcony",
+) {
+  if (!room.items.some((i) => i.id === state.item.id))
+    return startDoor(room, state.index, undefined, kind);
+  const old = catalog.find((c) => c.kind === state.item.kind)!;
+  const next = catalog.find((c) => c.kind === kind)!;
+  // Retain the identity and dimensions of the existing opening. A balcony
+  // door uses a different track depth and must still pass boundary checks.
+  const item = {
+    ...state.item,
+    kind,
+    d: next.d,
+    name: state.item.name === old.name ? next.name : state.item.name,
+    color: state.item.color === old.color ? next.color : state.item.color,
+  };
+  return { ...state, item };
 }
 
 export function doorMeasurements(room: Room, state: DoorState) {

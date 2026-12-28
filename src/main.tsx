@@ -1167,10 +1167,13 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
             <p>
               <b>1. Planınızı çizin</b>İlk köşeyi seçip duvarları çizin. Odayı
               kapatın, “Kapı ekle” ile duvarı seçin ve “Oda ekle” ile aynı
-              planda devam edin. Mevcut bir odayı değiştirmek için Odalar
-              listesinden odayı seçip “Odayı düzenle”ye basın. Kiriş eklemek
-              için “Kiriş ve duvar detayı”nı açın. Planda bir duvar seçip
-              tavandan sarkan kiriş, girinti veya çıkıntı ekleyin.
+              planda devam edin. Yanlış çizgiyi seçip çöp kutusuna basın. Seçim
+              yoksa son çizgi silinir. Kapıyı değiştirmek veya silmek için
+              açılma yayına dokunun ya da “Kapıyı düzenle” listesini açın.
+              Mevcut bir odayı değiştirmek için Odalar listesinden odayı seçip
+              “Odayı düzenle”ye basın. Kiriş eklemek için “Kiriş ve duvar
+              detayı”nı açın. Planda bir duvar seçip tavandan sarkan kiriş,
+              girinti veya çıkıntı ekleyin.
             </p>
             <p>
               <b>2. Eşyaları yerleştirin</b>Bir karta tıklayıp ölçüleri girin ve

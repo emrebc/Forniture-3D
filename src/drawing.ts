@@ -1,9 +1,39 @@
 import type { Point } from "./types";
-import { bounds, polygonError } from "./geometry";
+import { bounds, polygonError, openPathCrosses } from "./geometry";
 
 export const precision = (n: number) => Math.round(n * 1000) / 1000;
 export const distance = (a: Point, b: Point) =>
   Math.hypot(b.x - a.x, b.y - a.y);
+
+// Open a closed outline at the erased wall. On an unfinished path keep
+// every subsequent segment's length and direction by joining the two ends.
+export function joinPath(points: Point[], tail: Point[]) {
+  if (!tail.length) return points;
+  const a = points.at(-1)!,
+    b = tail[0];
+  return [
+    ...points,
+    ...tail.slice(1).map((p) => translate(p, a.x - b.x, a.y - b.y)),
+  ];
+}
+export function eraseSegment(points: Point[], edge: number, open: boolean) {
+  if (!open)
+    return {
+      points: [...points.slice(edge + 1), ...points.slice(0, edge + 1)],
+      tail: [],
+    };
+  if (points.length <= 1) return { points: [], tail: [] };
+  if (edge === 0 && points.length > 2)
+    return { points: points.slice(1), tail: [] };
+  const prefix = points.slice(0, edge + 1),
+    tail = points.slice(edge + 1);
+  const joined = joinPath(prefix, tail);
+  // Removing the middle of a U would fold the third wall over the first.
+  // Keep the remaining walls until the user draws a replacement segment.
+  if (tail.length > 1 && openPathCrosses(joined))
+    return { points: prefix, tail };
+  return { points: joined, tail: [] };
+}
 const translate = (p: Point, dx: number, dy: number) => ({
   x: precision(p.x + dx),
   y: precision(p.y + dy),

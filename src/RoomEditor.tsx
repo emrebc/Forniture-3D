@@ -43,6 +43,7 @@ import {
   continuousWalls,
   roomError,
   isDoor,
+  openPathCrosses,
   doorWarning,
   doorConflict,
   polygonsTouch,
@@ -52,6 +53,8 @@ import { projectLimits } from "./validation";
 import type { Point, Room, Item } from "./types";
 import {
   closeCorners,
+  eraseSegment,
+  joinPath,
   distance,
   indent,
   moveVertex,
@@ -214,6 +217,7 @@ function Measure({
 type Camera = { center: Point; scale: number };
 type Drag = {
   target?: Target;
+  line?: number;
   start: Point;
   cam: Camera;
   origin: Point[];
@@ -321,11 +325,11 @@ export default function RoomEditor({
   const [discard, setDiscard] = useState(false);
   const [unit, setUnit] = useState<Unit>("cm");
   const [sketch, setSketch] = useState(() => startPlan(initial, originalRooms));
-  const { rooms, index } = sketch;
+  const { rooms, index, tail } = sketch;
   const room = rooms[index],
     name = room.name;
   const [door, setDoor] = useState<DoorState>();
-  const doorDrag = useRef<number | null>(null);
+  const doorDrag = useRef<{ pointer: number; start?: Point } | null>(null);
   const neighbors = useMemo(
     () => rooms.filter((r) => r.id !== room.id),
     [rooms, room],
@@ -342,6 +346,7 @@ export default function RoomEditor({
   const [past, setPast] = useState<Sketch[]>([]),
     [future, setFuture] = useState<Sketch[]>([]);
   const [selection, select] = useState<Target>({ kind: "wall", i: 0 });
+  const [selectedLine, selectLine] = useState<number>();
   const [notch, setNotch] = useState<Notch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [length, setWallLength] = useState(300);
@@ -391,20 +396,38 @@ export default function RoomEditor({
     return { collisions: invalid, furniture: items };
   }, [room, height, vertices, open, problem, neighbors, originalRooms]);
   const currentRoom = { ...room, points, height, items: furniture };
-  const candidate = door ? doorPreview(currentRoom, door) : null;
-  const existingDoor = door && furniture.find((i) => i.id === door.item.id);
+  // An adjoining doorway belongs to just one room. Edit that room's item
+  // in place, keeping the current outline (including an open sketch) intact.
+  const owner =
+    door && neighbors.find((r) => r.items.some((i) => i.id === door.item.id));
+  const localDoors = open
+    ? { ...currentRoom, points: sketch.doorOutline }
+    : currentRoom;
+  const doorRoom = owner ?? localDoors;
+  const doorNeighbors = owner
+    ? [
+        ...neighbors.filter((r) => r.id !== owner.id),
+        ...(!open && !problem ? [currentRoom] : []),
+      ]
+    : neighbors;
+  const doorScreen = (p: Point) => screen(relativePoint(p, doorRoom, room));
+  const candidate = door ? doorPreview(doorRoom, door) : null;
+  const existingDoor =
+    door && doorRoom.items.find((i) => i.id === door.item.id);
   const doorProblem =
     candidate?.error ||
-    (candidate && doorConflict(candidate.item, currentRoom, neighbors)) ||
+    (candidate && doorConflict(candidate.item, doorRoom, doorNeighbors)) ||
     (candidate &&
     !existingDoor &&
     rooms.reduce((n, r) => n + r.items.length, 0) >= projectLimits.itemsTotal
       ? "Projedeki eşya sınırına ulaşıldı."
       : null);
   const swing =
-    candidate && !doorProblem ? doorWarning(candidate.item, currentRoom) : null;
+    candidate && !doorProblem ? doorWarning(candidate.item, doorRoom) : null;
   const warning =
-    error || doorProblem || problem || collisions.values().next().value;
+    error ||
+    doorProblem ||
+    (!door && (problem || collisions.values().next().value));
   const reference = room.points.length ? bounds(room.points) : defaultFrame;
   const activeFrame = open
     ? extendFrame(reference, points)
@@ -436,7 +459,7 @@ export default function RoomEditor({
   const rendered = vertices.map(screen);
   const arcs = [
     ...furniture.filter((i) => i.id !== door?.item.id),
-    ...(candidate ? [candidate.item] : []),
+    ...(candidate && !owner ? [candidate.item] : []),
   ]
     .filter((i) => i.kind === "door")
     .map((i) => {
@@ -464,6 +487,7 @@ export default function RoomEditor({
   const origin = screen({ x: 0, y: 0 });
   const resetSelection = () => {
     select({ kind: "wall", i: 0 });
+    selectLine(undefined);
     setNotch(null);
     setDoor(undefined);
     setError(null);
@@ -493,9 +517,10 @@ export default function RoomEditor({
   function update(change: Partial<Sketch>, reset = false) {
     setPast((arr) => [...arr.slice(-79), sketch]);
     setFuture([]);
-    setSketch({ ...sketch, ...change });
+    setSketch({ ...sketch, ...(change.points ? { tail: [] } : {}), ...change });
     setError(null);
     setCursor(null);
+    selectLine(undefined);
     if (reset) resetSelection();
   }
   function rewind(redo: boolean) {
@@ -512,7 +537,40 @@ export default function RoomEditor({
     setSketch(target);
     resetSelection();
   }
+  const eraseLabel = tail.length
+    ? "Devamını sil"
+    : open
+      ? selectedLine !== undefined
+        ? "Seçili çizgiyi sil"
+        : count === 1
+          ? "İlk noktayı sil"
+          : "Son çizgiyi sil"
+      : selection.kind === "vertex"
+        ? "Köşeyi sil"
+        : "Duvarı sil";
+  function erase() {
+    if (notch || door || !count || drag.current) return;
+    if (tail.length) {
+      update({ tail: [] });
+      return;
+    }
+    if (!open && selection.kind === "vertex") {
+      if (count > 3)
+        update({ points: points.filter((_, i) => i !== selection.i) }, true);
+      return;
+    }
+    const edge = open ? (selectedLine ?? count - 2) : active;
+    const remaining = eraseSegment(points, edge, open);
+    update({
+      ...remaining,
+      open: true,
+      doorOutline: open ? sketch.doorOutline : points,
+    });
+    select({ kind: "wall", i: 0 });
+    setManual(remaining.points.length ? camera : null);
+  }
   function complete(p = points) {
+    if (tail.length) return;
     const result = closeCorners(p, lock);
     const err = limits(result) || polygonError(result);
     if (err) {
@@ -528,7 +586,11 @@ export default function RoomEditor({
       setError("Yeni köşe için farklı bir nokta seçin.");
       return;
     }
-    const result = [...chain, q];
+    const result = joinPath([...chain, q], tail);
+    if (tail.length && openPathCrosses(result)) {
+      setError("Bu yönde duvarlar üst üste geliyor. Başka bir nokta seçin.");
+      return;
+    }
     const err = limits(result);
     if (err) {
       setError(err);
@@ -569,6 +631,10 @@ export default function RoomEditor({
   const emptyNext = open && count === 0 && newRoom;
   const standaloneAddition =
     !setup && !existingRoom && room.id === initial.id && !sketch.fromId;
+  const unchangedAddition =
+    emptyNext &&
+    standaloneAddition &&
+    JSON.stringify(neighbors) === JSON.stringify(originalRooms);
   function abandonRoom() {
     // A new sketch opened from the workspace has no previous drawing to resume.
     if (standaloneAddition) {
@@ -584,7 +650,7 @@ export default function RoomEditor({
     );
   }
   function confirmed() {
-    if (problem || collisions.size || notch || door) return null;
+    if (problem || collisions.size || notch || door || tail.length) return null;
     if (!name.trim() || /[\u0000-\u001F\u007F]/.test(name)) {
       setError("Odaya geçerli bir ad verin.");
       return null;
@@ -617,14 +683,23 @@ export default function RoomEditor({
     const to = id ? list.find((r) => r.id === id) : nextRoom(list);
     if (to) update(startPlan(to, list, id ? undefined : room.id), true);
   }
-  function beginDoor(existing?: Item) {
+  function beginDoor(existing?: Item, source = currentRoom, event?: PEvent) {
     if (existing?.locked) {
       setError("Bu kapı kilitli. Önce Eşyalar bölümünde kilidi açın.");
       return;
     }
-    const next = confirmed();
+    const next = existing ? source : confirmed();
     if (!next) return;
-    if (open) update({ points: next.points, open: false }, true);
+    if (open && !existing) update({ points: next.points, open: false }, true);
+    if (existing) {
+      setManual(camera);
+      if (event) {
+        doorDrag.current = { pointer: event.pointerId, start: local(event) };
+        svg.current!.setPointerCapture(event.pointerId);
+      }
+    }
+    svg.current?.focus({ preventScroll: true });
+    setCursor(null);
     const edge = selection.i % next.points.length;
     setError(null);
     setDoor(startDoor(next, edge, existing));
@@ -633,8 +708,15 @@ export default function RoomEditor({
     setError(null);
     setDoor(next);
   }
+  function aimAt(e: PEvent) {
+    if (door)
+      doorChange(
+        aimDoor(doorRoom, door, relativePoint(world(local(e)), room, doorRoom)),
+      );
+  }
   function storeDoor(item?: Item) {
     if (!door || existingDoor?.locked) return;
+    const furniture = doorRoom.items;
     const items = existingDoor
       ? furniture.flatMap((i) =>
           i.id !== door.item.id ? [i] : item ? [item] : [],
@@ -642,26 +724,25 @@ export default function RoomEditor({
       : item
         ? [...furniture, item]
         : furniture;
-    const r = { ...room, height, items };
-    const err = roomError({ ...r, points }, neighbors, {
-      previous: originalRooms,
+    // Keep unrelated validation errors editable. The full room is still
+    // checked before changing rooms or saving the plan.
+    update({
+      rooms: rooms.map((old) =>
+        old.id === doorRoom.id ? { ...old, items } : old,
+      ),
     });
-    if (err) {
-      setError(err);
-      return;
-    }
-    update({ rooms: rooms.map((old, k) => (k === index ? r : old)) });
     setDoor(undefined);
+    doorDrag.current = null;
   }
   function save() {
-    if (problem || collisions.size) return;
-    if (notch) return update({ points: vertices }, true);
     if (candidate) {
       if (!doorProblem) storeDoor(candidate.item);
       return;
     }
+    if (problem || collisions.size) return;
+    if (notch) return update({ points: vertices }, true);
     if (emptyNext) {
-      if (standaloneAddition) return;
+      if (unchangedAddition) return;
       setError(
         onSave(
           neighbors,
@@ -687,17 +768,21 @@ export default function RoomEditor({
     if (notch || !e.isPrimary || e.button > 1) return;
     if (door && e.button === 0) {
       e.stopPropagation();
-      doorDrag.current = e.pointerId;
+      doorDrag.current = { pointer: e.pointerId };
       svg.current!.setPointerCapture(e.pointerId);
-      doorChange(aimDoor(currentRoom, door, world(local(e))));
+      aimAt(e);
       return;
     }
+    const line =
+      open && !tail.length && target?.kind === "wall" ? target.i : undefined;
     if (open || e.button === 1) target = undefined;
     e.stopPropagation();
+    svg.current?.focus({ preventScroll: true });
     if (target) choose(target);
     const start = local(e);
     drag.current = {
       target,
+      line,
       start,
       cam: camera,
       origin: points,
@@ -741,13 +826,19 @@ export default function RoomEditor({
         );
   }
   function move(e: PEvent) {
-    if (door && doorDrag.current === e.pointerId) {
-      doorChange(aimDoor(currentRoom, door, world(local(e))));
+    if (door && doorDrag.current?.pointer === e.pointerId) {
+      if (
+        doorDrag.current.start &&
+        distance(doorDrag.current.start, local(e)) < 4
+      )
+        return;
+      doorDrag.current.start = undefined;
+      aimAt(e);
       return;
     }
     const d = drag.current;
     if (!d) {
-      if (open) setCursor(drawPoint(e));
+      if (open && !door) setCursor(drawPoint(e));
       return;
     }
     if (d.pointer !== e.pointerId) return;
@@ -778,7 +869,8 @@ export default function RoomEditor({
     } else setMoved(moveWall(d.origin, i, snap(dx), snap(dy)));
   }
   function end(e: PEvent) {
-    if (doorDrag.current === e.pointerId) {
+    if (doorDrag.current?.pointer === e.pointerId) {
+      if (!doorDrag.current.start) aimAt(e);
       doorDrag.current = null;
       return;
     }
@@ -791,7 +883,11 @@ export default function RoomEditor({
       else if (moved.some((v, i) => distance(v, points[i]) > 1e-6))
         update({ points: moved });
       setMoved(null);
-    } else if (!d.moved && open) {
+    } else if (!d.moved && open && !door && d.line !== undefined) {
+      selectLine(d.line === selectedLine ? undefined : d.line);
+      setCursor(null);
+      setError(null);
+    } else if (!d.moved && open && !door && e.button === 0) {
       // Keep already drawn corners under the pointer while adding segments.
       setManual(camera);
       append(drawPoint(e));
@@ -804,7 +900,15 @@ export default function RoomEditor({
     });
   }
   function selectPreset(value: "rectangle" | "L" | "free") {
-    if (value === "free") return update({ points: [], open: true }, true);
+    if (value === "free")
+      return update(
+        {
+          points: [],
+          open: true,
+          doorOutline: open ? sketch.doorOutline : points,
+        },
+        true,
+      );
     const f = open || !frame.w || !frame.d ? reference : frame;
     update(
       {
@@ -873,19 +977,28 @@ export default function RoomEditor({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   const closing = closeCorners(points, lock);
-  const canClose = count >= 3;
+  const canClose = count >= 3 && !tail.length;
+  const doorList = [localDoors, ...neighbors].flatMap((r) =>
+    r.items.filter((i) => isDoor(i.kind)).map((item) => ({ r, item })),
+  );
   const hint = door
     ? swing || "Duvarda istediğiniz noktaya dokunun veya kapıyı sürükleyin."
     : notch
       ? "Uzaklığı A noktasından B yönüne doğru ölçün."
       : open
-        ? count === 0
-          ? neighbors.length
-            ? "Yeni odanın ilk köşesine dokunun. Mevcut duvarlara ve köşelere hizalanır."
-            : "İlk köşeyi seçin veya yön tuşlarıyla duvar ekleyin."
-          : canClose
-            ? "Yeni bir köşe ekleyin veya ilk noktaya dokunarak odayı kapatın."
-            : "Bir sonraki köşeyi seçin veya uzunluk ve yön girin."
+        ? tail.length
+          ? "Yeni bir çizgi ekleyin. Kesikli duvarlar yeni uca bağlanacak."
+          : selectedLine !== undefined
+            ? selectedLine +
+              1 +
+              ". çizgi seçili. Silmek için çöp kutusuna veya Delete tuşuna basın."
+            : count === 0
+              ? neighbors.length
+                ? "Yeni odanın ilk köşesine dokunun. Mevcut duvarlara ve köşelere hizalanır."
+                : "İlk köşeyi seçin veya yön tuşlarıyla duvar ekleyin."
+              : canClose
+                ? "Yeni bir köşe ekleyin veya ilk noktaya dokunarak odayı kapatın."
+                : "Bir sonraki köşeyi seçin veya uzunluk ve yön girin."
         : setup && selection.kind === "wall"
           ? "Kapı ekleyin veya yeni bir oda çizin. Kirişler proje oluşturulduktan sonra Yapı bölümünde."
           : selection.kind === "vertex"
@@ -914,7 +1027,19 @@ export default function RoomEditor({
           dirs[
             ["ArrowLeft", "ArrowUp", "ArrowDown", "ArrowRight"].indexOf(e.key)
           ];
-        if (door) return;
+        const deleting = e.key === "Delete" || e.key === "Backspace";
+        if (door) {
+          if (deleting) {
+            e.preventDefault();
+            if (!e.repeat && existingDoor) storeDoor();
+          }
+          return;
+        }
+        if (deleting && (open || e.target === svg.current)) {
+          e.preventDefault();
+          if (!e.repeat) erase();
+          return;
+        }
         if (dir && open) {
           e.preventDefault();
           if (!e.repeat) step(dir.x, dir.y);
@@ -940,17 +1065,13 @@ export default function RoomEditor({
           e.preventDefault();
           rewind(e.shiftKey);
         }
-        if (open && e.key === "Backspace") {
-          e.preventDefault();
-          rewind(false);
-        }
       }}
     >
       <form
         className="re-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (open && !emptyNext) {
+          if (open && !emptyNext && !door) {
             complete();
             return;
           }
@@ -1036,7 +1157,7 @@ export default function RoomEditor({
           <div ref={panel} className="re-panel">
             {door && (
               <DoorFields
-                room={currentRoom}
+                room={doorRoom}
                 state={door}
                 change={doorChange}
                 remove={() => storeDoor()}
@@ -1126,6 +1247,34 @@ export default function RoomEditor({
                     change={(h) => update({ height: h })}
                   />
                 </div>
+                {doorList.length > 0 && (
+                  <label className="re-field re-door-list">
+                    <span className="re-input">
+                      <DoorOpen size={16} />
+                      <select
+                        value=""
+                        aria-label="Kapıyı düzenle"
+                        onChange={(e) => {
+                          const entry = doorList.find(
+                            ({ item }) => item.id === e.target.value,
+                          );
+                          if (entry) beginDoor(entry.item, entry.r);
+                        }}
+                      >
+                        <option disabled value="">
+                          Kapıyı düzenle · {doorList.length} kapı
+                        </option>
+                        {doorList.map(({ r, item }, k) => (
+                          <option key={item.id} value={item.id}>
+                            {k + 1}. {r.name} · {item.name} ·{" "}
+                            {number(item.w, unit)} {unit}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={15} />
+                    </span>
+                  </label>
+                )}
                 <div className="re-group">
                   <h3>Oda şekli</h3>
                   <div className="re-presets">
@@ -1379,16 +1528,7 @@ export default function RoomEditor({
                             className="re-action"
                             type="button"
                             disabled={count <= 3}
-                            onClick={() =>
-                              update(
-                                {
-                                  points: points.filter(
-                                    (_, i) => i !== selection.i,
-                                  ),
-                                },
-                                true,
-                              )
-                            }
+                            onClick={erase}
                           >
                             <Trash2 size={15} />
                             Köşeyi sil
@@ -1481,6 +1621,19 @@ export default function RoomEditor({
                   <Redo2 size={17} />
                 </button>
               </div>
+              {!notch && !door && (open || selection.kind === "wall") && (
+                <button
+                  type="button"
+                  className="re-erase"
+                  aria-label={eraseLabel}
+                  title={eraseLabel + " (Delete)"}
+                  disabled={count === 0}
+                  onClick={erase}
+                >
+                  <Trash2 size={16} />
+                  <span>{eraseLabel}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="re-toggle"
@@ -1643,7 +1796,41 @@ export default function RoomEditor({
                     <title>{collisions.get(item.id) || item.name}</title>
                   </polygon>
                 ))}
-              {open && canClose && (
+              {open && door && !owner && (
+                <polygon
+                  points={lines(doorRoom.points.map(doorScreen))}
+                  fill="none"
+                  stroke="#898b88"
+                  strokeWidth={2}
+                  strokeDasharray="4 4"
+                  pointerEvents="none"
+                />
+              )}
+              {!!tail.length && !door && (
+                <g
+                  className="re-continuation"
+                  stroke="var(--re-accent)"
+                  pointerEvents="none"
+                >
+                  <polyline
+                    points={lines(tail.map(screen))}
+                    fill="none"
+                    strokeWidth={3}
+                    strokeDasharray="6 5"
+                  />
+                  {tail.map(screen).map((p, j) => (
+                    <circle
+                      key={j}
+                      cx={p.x}
+                      cy={p.y}
+                      r={4}
+                      strokeWidth={2}
+                      fill="white"
+                    />
+                  ))}
+                </g>
+              )}
+              {open && canClose && !door && (
                 <polyline
                   points={lines(
                     [...closing.slice(count - 1), points[0]].map(screen),
@@ -1662,7 +1849,9 @@ export default function RoomEditor({
                     key={i}
                     className="re-edge"
                     data-active={
-                      !open && !notch && (door ? door.index : active) === i
+                      open
+                        ? selectedLine === i
+                        : !notch && !owner && (door ? door.index : active) === i
                     }
                     onPointerDown={(e) => startDrag(e, { kind: "wall", i })}
                   >
@@ -1688,12 +1877,17 @@ export default function RoomEditor({
               })}
               {neighbors.map((r) =>
                 r.items
-                  .filter((i) => isDoor(i.kind))
+                  .filter((i) => isDoor(i.kind) && i.id !== door?.item.id)
                   .map((item) => (
                     <DoorSymbol
                       key={item.id}
                       item={item}
                       status="neighbor"
+                      select={
+                        !door && !notch
+                          ? (e) => beginDoor(item, r, e)
+                          : undefined
+                      }
                       screen={(p) => screen(relativePoint(p, r, room))}
                       scale={scale}
                     />
@@ -1702,59 +1896,47 @@ export default function RoomEditor({
               {furniture
                 .filter((i) => isDoor(i.kind) && i.id !== door?.item.id)
                 .map((i) => (
-                  <g key={i.id}>
-                    <DoorSymbol
-                      item={i}
-                      screen={screen}
-                      scale={scale}
-                      status={collisions.has(i.id) ? "invalid" : "stored"}
-                    />
-                    {!open && !door && !notch && (
-                      <line
-                        className="re-door-target"
-                        aria-label={i.name + " düzenle"}
-                        x1={(-i.w * scale) / 2}
-                        y1={0}
-                        x2={(i.w * scale) / 2}
-                        y2={0}
-                        transform={`translate(${screen(i).x} ${screen(i).y}) rotate(${i.angle})`}
-                        stroke="transparent"
-                        strokeWidth={Math.max(i.d * scale + 12, 24)}
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          beginDoor(i);
-                        }}
-                      />
-                    )}
-                  </g>
+                  <DoorSymbol
+                    key={i.id}
+                    item={i}
+                    select={
+                      !door && !notch && localDoors.points.length >= 3
+                        ? (e) => beginDoor(i, localDoors, e)
+                        : undefined
+                    }
+                    screen={screen}
+                    scale={scale}
+                    status={collisions.has(i.id) ? "invalid" : "stored"}
+                  />
                 ))}
               {candidate && door && (
                 <>
                   <DoorSymbol
                     item={candidate.item}
-                    screen={screen}
+                    screen={doorScreen}
                     scale={scale}
                     status={doorProblem ? "invalid" : "valid"}
                   />
-                  {[points[door.index], points[(door.index + 1) % count]].map(
-                    (q, k) => (
-                      <g
-                        key={k}
-                        pointerEvents="none"
-                        transform={`translate(${screen(q).x} ${screen(q).y})`}
-                      >
-                        <circle
-                          r="11"
-                          fill={k ? "white" : "var(--re-accent)"}
-                          stroke="var(--re-accent)"
-                          strokeWidth={1.5}
-                        />
-                        <text y={4} fill={k ? "var(--re-coral)" : "white"}>
-                          {k ? "B" : "A"}
-                        </text>
-                      </g>
-                    ),
-                  )}
+                  {[
+                    doorRoom.points[door.index],
+                    doorRoom.points[(door.index + 1) % doorRoom.points.length],
+                  ].map((q, k) => (
+                    <g
+                      key={k}
+                      pointerEvents="none"
+                      transform={`translate(${doorScreen(q).x} ${doorScreen(q).y})`}
+                    >
+                      <circle
+                        r="11"
+                        fill={k ? "white" : "var(--re-accent)"}
+                        stroke="var(--re-accent)"
+                        strokeWidth={1.5}
+                      />
+                      <text y={4} fill={k ? "var(--re-coral)" : "white"}>
+                        {k ? "B" : "A"}
+                      </text>
+                    </g>
+                  ))}
                 </>
               )}
               {labels.map(({ x, y, w, text, i }) => (
@@ -1763,7 +1945,9 @@ export default function RoomEditor({
                   key={i}
                   transform={"translate(" + x + " " + y + ")"}
                   data-active={
-                    !open && !notch && (door ? door.index : active) === i
+                    open
+                      ? selectedLine === i
+                      : !notch && !owner && (door ? door.index : active) === i
                   }
                   onPointerDown={(e) => startDrag(e, { kind: "wall", i })}
                 >
@@ -1818,7 +2002,7 @@ export default function RoomEditor({
                   </text>
                 </g>
               )}
-              {open && cursor && (
+              {open && !door && cursor && (
                 <g pointerEvents="none" stroke="var(--re-accent)">
                   {count > 0 && (
                     <>
@@ -1969,11 +2153,12 @@ export default function RoomEditor({
             className="re-action re-primary"
             type="submit"
             disabled={
-              !!problem ||
-              !!doorProblem ||
-              collisions.size > 0 ||
-              (emptyNext && standaloneAddition) ||
-              (open && !emptyNext && !canClose)
+              door
+                ? !!doorProblem
+                : !!problem ||
+                  collisions.size > 0 ||
+                  unchangedAddition ||
+                  (open && !emptyNext && !canClose)
             }
           >
             <Check size={17} />
