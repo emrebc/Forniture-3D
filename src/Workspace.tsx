@@ -28,14 +28,9 @@ import type { Room, Item, Point, Kind } from "./types";
 import { snapFurniture, type SnapGuide } from "./furnitureSnap";
 import { resizeFurniture, type ResizeHandle } from "./furnitureResize";
 import { Studio, home } from "./studio";
-import {
-  inside,
-  placementError,
-  snapToWall,
-  roomError,
-  bounds,
-} from "./geometry";
+import { inside, snapToWall, roomError, bounds } from "./geometry";
 import { world } from "./interior";
+import { isOutside, fullyOutside, canWait, locationError } from "./outside";
 import { createItem, fmt, catalog } from "./catalog";
 import { Icon } from "./common";
 export type Tool = "select" | "pan" | "orbit" | "measure" | "rooms";
@@ -47,6 +42,7 @@ export type Draft = Target & { dropped?: boolean };
 export type MoveIntent = "edit" | "drag" | "external" | "confirm";
 type Proposal = Target & { resize?: { handle: ResizeHandle; slide: Point } };
 interface Props {
+  outside: Room;
   tray: Tray;
   radius: boolean;
   park: (i: Item) => void;
@@ -108,6 +104,7 @@ function firstView(room: Room, all: boolean, plan: boolean) {
   return home;
 }
 export function Workspace({
+  outside,
   tray,
   park,
   radius,
@@ -190,9 +187,9 @@ export function Workspace({
   const msg = moving
     ? roomError(moving, rooms)
     : active
-      ? placementError(active.i, active.r, rooms)
+      ? locationError(active.i, active.r, rooms)
       : null;
-  const visible = (all ? rooms : [room]).map((r) =>
+  const previewRoom = (r: Room) =>
     moving && moving.id === r.id
       ? moving
       : !active
@@ -203,8 +200,8 @@ export function Workspace({
               ...r.items.filter((i) => i.id !== active.i.id),
               ...(active.r.id === r.id ? [active.i] : []),
             ],
-          },
-  );
+          };
+  const visible = (all ? rooms : [room]).map(previewRoom);
   const focus = all ? "all" : room.id;
   function dockAt(e: PointerEvent<HTMLCanvasElement>) {
     const dock = root.current?.querySelector<HTMLElement>("[data-dock]");
@@ -304,6 +301,13 @@ export function Workspace({
   useLayoutEffect(() => {
     view(fitView);
   }, [focus, plan]);
+  const waitingCount = useRef(outside.items.length);
+  useLayoutEffect(() => {
+    if (outside.items.length > waitingCount.current) {
+      view((old) => ({ ...old, zoom: Math.min(old.zoom, 1), dx: 0, dy: 0 }));
+    }
+    waitingCount.current = outside.items.length;
+  }, [outside.items.length]);
   // After adding a detail, face the edited wall on the next 3D view.
   useLayoutEffect(() => {
     if (wallView?.room === room && !all && !plan) {
@@ -324,6 +328,8 @@ export function Workspace({
         ...saved,
         rooms: all ? rooms : [room],
         context: rooms,
+        outside: undefined,
+        fitItems: undefined,
         selected: undefined,
         handles: false,
         resizing: undefined,
@@ -339,6 +345,8 @@ export function Workspace({
       view: v,
       fixed: moving ? rooms : undefined,
       rooms: visible,
+      outside: previewRoom(outside),
+      fitItems: outside.items,
       context: all ? visible : rooms,
       plan: plan || !support,
       all,
@@ -361,6 +369,7 @@ export function Workspace({
   }, [
     v,
     room,
+    outside,
     all,
     rooms,
     plan,
@@ -381,8 +390,17 @@ export function Workspace({
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
   function at(i: Item, pt: Point, source?: Room) {
+    if (canWait(i)) {
+      const worldItem = {
+        ...i,
+        x: source ? pt.x : Math.round(pt.x),
+        y: source ? pt.y : Math.round(pt.y),
+      };
+      if (fullyOutside(worldItem, outside)) return { r: outside, i: worldItem };
+    }
     const r =
-      (all && rooms.find((r) => inside(pt, world(r)))) || source || room;
+      (all && rooms.find((r) => inside(pt, world(r)))) ||
+      (source && !isOutside(source) ? source : room);
     const item = snapToWall(
       {
         ...i,
@@ -440,7 +458,10 @@ export function Workspace({
       mode: tool,
       start: pt,
       v,
-      r: rooms.find((r) => r.id === hit.room?.id),
+      r:
+        hit.room && isOutside(hit.room)
+          ? outside
+          : rooms.find((r) => r.id === hit.room?.id),
       i: hit.item,
       handle: grip?.handle,
       origin: ground,
@@ -451,7 +472,7 @@ export function Workspace({
       setRuler((old) => (old.length === 1 ? [...old, ground] : [ground]));
       return;
     } else if (tool === "rooms") {
-      if (!gi.r) gi.mode = "pan";
+      if (!gi.r || isOutside(gi.r)) gi.mode = "pan";
     } else if (tool === "select") {
       if (!gi.i || gi.i.locked || (draft && gi.i.id !== draft.i.id))
         gi.mode = "wait";
@@ -558,6 +579,7 @@ export function Workspace({
         e.pointerType === "touch" &&
         !draft &&
         d.r &&
+        !isOutside(d.r) &&
         tapped.current.id === d.r.id &&
         performance.now() - tapped.current.time < 440
       ) {
@@ -569,7 +591,12 @@ export function Workspace({
       } else if (!draft) {
         if (all && d.r && e.pointerType === "touch")
           tapped.current = { id: d.r.id, time: performance.now() };
-        pick(d.r, all && plan && e.pointerType === "touch" ? undefined : d.i);
+        pick(
+          d.r,
+          all && plan && e.pointerType === "touch" && d.r && !isOutside(d.r)
+            ? undefined
+            : d.i,
+        );
       }
     } else if (d.mode === "rooms" && d.r) pick(d.r);
   }
@@ -612,23 +639,25 @@ export function Workspace({
           : guide.kind === "edge"
             ? "Kenarlar hizalı"
             : "Tutturuldu") + " · 1 mm"
-    : tool === "measure"
-      ? ruler.length === 0
-        ? "İlk noktayı seçin"
-        : ruler.length === 1
-          ? "İkinci noktayı seçin"
-          : "Yeni ölçüm için bir nokta seçin"
-      : tool === "rooms"
-        ? "Odaları sürükleyerek yerleştirin"
-        : tool === "orbit"
-          ? "Görüş açısını değiştirmek için sürükleyin"
-          : tool === "pan"
-            ? "Görünümü kaydırmak için sürükleyin"
-            : draft
-              ? draft.dropped
-                ? "Eşyayı sürükleyin veya konumu onaylayın"
-                : "Taşıyın veya zeminde bir yer seçin"
-              : "";
+    : preview && isOutside(preview.r)
+      ? "Plan dışında beklet"
+      : tool === "measure"
+        ? ruler.length === 0
+          ? "İlk noktayı seçin"
+          : ruler.length === 1
+            ? "İkinci noktayı seçin"
+            : "Yeni ölçüm için bir nokta seçin"
+        : tool === "rooms"
+          ? "Odaları sürükleyerek yerleştirin"
+          : tool === "orbit"
+            ? "Görüş açısını değiştirmek için sürükleyin"
+            : tool === "pan"
+              ? "Görünümü kaydırmak için sürükleyin"
+              : draft
+                ? draft.dropped
+                  ? "Eşyayı sürükleyin veya konumu onaylayın"
+                  : "Taşıyın veya zeminde bir yer seçin"
+                : "";
   const rot = (deg: number) =>
     view({
       ...v,
@@ -657,7 +686,7 @@ export function Workspace({
         onDoubleClick={(e) => {
           if (all && tool === "select" && !draft) {
             const r = studio.current!.hit(local(e)).room;
-            if (r) onOpen(r);
+            if (r && !isOutside(r)) onOpen(r);
           }
         }}
       />

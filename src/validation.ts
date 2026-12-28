@@ -1,5 +1,6 @@
 import { createItem, allowsBlindCorner, catalog, hasCounter } from "./catalog";
 import { placementError, roomError } from "./geometry";
+import { canWait, fitsOutsideSide, outsideSides } from "./outside";
 import type { Item, Point, Project, Room } from "./types";
 
 export const projectLimits = {
@@ -247,9 +248,31 @@ export function parseProject(raw: string): Project {
         ).map(parseItem);
   if (staged?.some((i) => i.locked))
     throw Error("Çalışma alanındaki eşya kilitli olamaz.");
+  const outside =
+    project.outside === undefined
+      ? undefined
+      : list(
+          project.outside,
+          "Plan dışındaki eşya",
+          0,
+          projectLimits.itemsTotal - total - (staged?.length ?? 0),
+        ).map((entry) => {
+          const value = record(entry, "Plan dışındaki eşya");
+          const side = outsideSides.find((s) => s === value.side);
+          if (!side) throw Error("Plan dışındaki eşyanın kenarı geçersiz.");
+          const item = parseItem(value.item);
+          if (!canWait(item) || !fitsOutsideSide({ item, side }))
+            throw Error("Eşya planın dışında bu konumda duramaz.");
+          return { side, item };
+        });
   if (name === "3+1 Daire · 110 m²" && rooms.length === 8)
     upgradeRoundSet(rooms);
-  return { name, rooms, ...(staged ? { staged } : {}) };
+  return {
+    name,
+    rooms,
+    ...(staged ? { staged } : {}),
+    ...(outside ? { outside } : {}),
+  };
 }
 
 // Only migrate the unedited stock table and all four matching, unmoved chairs.

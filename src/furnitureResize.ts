@@ -1,4 +1,5 @@
-import { footprint, isWall, placementError, sharesLayer } from "./geometry";
+import { footprint, isWall, sharesLayer } from "./geometry";
+import { isOutside, locationError } from "./outside";
 import { ellipseKind, isCircular } from "./measurements";
 import { nearPoint, snapGap, snapReach, type SnapGuide } from "./furnitureSnap";
 import type { Item, Point, Room } from "./types";
@@ -212,7 +213,7 @@ export function resizeFurniture(
         }
       });
     }
-    if (!stationary) edges(room.points);
+    if (!stationary && !isOutside(room)) edges(room.points);
     for (const target of targets) {
       if (ellipseKind(target.kind)) {
         if (circle && isCircular(target)) {
@@ -248,7 +249,7 @@ export function resizeFurniture(
   for (const { w, d, guide } of offers) {
     if (w < minimum(item.w) || d < minimum(item.d)) continue;
     const i = anchored(w, d);
-    if (!placementError(i, room, rooms)) return { i, guide };
+    if (!locationError(i, room, rooms)) return { i, guide };
   }
   return { i: raw };
 }

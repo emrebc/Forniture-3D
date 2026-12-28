@@ -76,7 +76,7 @@ test("checks the tucked dining group and restores its own custom finishes after 
   const scene = p.getByTestId("scene");
   await p
     .locator(".dock-item")
-    .dragTo(scene, { targetPosition: { x: 3, y: 350 } });
+    .dragTo(scene, { targetPosition: { x: 170, y: 350 } });
   expect(await data(p)).toEqual(parked);
   await expect(btn(p, "Yerleştir")).toBeDisabled();
   await expect(p.locator(".notice.warning")).toContainText("sınır");

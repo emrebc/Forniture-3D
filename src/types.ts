@@ -94,7 +94,17 @@ export type Room = Point & {
   wall: string;
   items: Item[];
 };
-export type Project = { name: string; rooms: Room[]; staged?: Item[] };
+// Outside positions are offsets from the midpoint of the chosen view edge.
+export type OutsideItem = {
+  side: "left" | "right" | "top" | "bottom";
+  item: Item;
+};
+export type Project = {
+  name: string;
+  rooms: Room[];
+  staged?: Item[];
+  outside?: OutsideItem[];
+};
 // All measurements in cm. x right, y down (Three +Z), h up (Three Y).
 // Local points & item centers relative to room origin. Item angle in degrees clockwise.
 // Item.base = elevation from floor. Wall items' back edge is flush to room boundary.

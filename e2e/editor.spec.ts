@@ -116,7 +116,8 @@ test("Taşan masanın kırmızı taslağı görünüm değişince korunur, vazge
   const moved = await active(p);
   expect(moved.rooms[0].items[0].x).toBeGreaterThan(250);
   await p.mouse.down();
-  await p.mouse.move(c.x + 2, y, { steps: 10 });
+  const wall = Math.min((c.width - 134) / 526, (c.height - 238) / 426) * 250;
+  await p.mouse.move(x - wall, y, { steps: 10 });
   await expect(p.locator(".notice.warning")).toBeVisible();
   await p.mouse.up();
   expect(await active(p)).toEqual(moved);

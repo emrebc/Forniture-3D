@@ -24,12 +24,15 @@ import {
   LayoutGrid,
   ScanSearch,
   PanelLeftClose,
+  MoveRight,
+  MoveLeft,
 } from "lucide-react";
 import { allowsBlindCorner, fmt, meters } from "./catalog";
 import { Icon, Field } from "./common";
 import type { Kind, Item, Project, Room } from "./types";
 import { area, bounds, isWall, doorWarning } from "./geometry";
 import { world } from "./interior";
+import { isOutside } from "./outside";
 import type { Target } from "./Workspace";
 export type Panel = "Odalar" | "Mobilya" | "Yapı" | "Eşyalar" | "Yüzeyler";
 export const titles = {
@@ -234,6 +237,8 @@ type DetailProps = {
   setRadius: (v: boolean) => void;
   target: Target;
   model: Item;
+  destinations?: Room[];
+  sideAction?: (destination?: Room) => void;
   draft: boolean;
   isNew: boolean;
   change: (p: Partial<Item>) => void;
@@ -251,6 +256,8 @@ export function Details({
   setRadius,
   target: { i, r },
   model,
+  destinations,
+  sideAction,
   draft,
   isNew,
   change,
@@ -266,7 +273,7 @@ export function Details({
   const [style, setStyle] = useState(false);
   const wall = isWall(i.kind),
     locked = !!i.locked,
-    warning = doorWarning(i, r);
+    warning = !isOutside(r) && doorWarning(i, r);
   return (
     <>
       <div className="heading">
@@ -317,6 +324,54 @@ export function Details({
             />
             <p>{r.name}</p>
           </div>
+          {sideAction && isOutside(r) && destinations ? (
+            <select
+              aria-label="Odaya al"
+              className="outline side-action"
+              value=""
+              disabled={error === "Ölçü alanlarını kontrol edin."}
+              onChange={(e) =>
+                sideAction(
+                  destinations.find((room) => room.id === e.target.value),
+                )
+              }
+            >
+              <option value="" disabled>
+                Odaya al
+              </option>
+              {destinations.map((room) => (
+                <option key={room.id} value={room.id}>
+                  {room.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            sideAction && (
+              <button
+                type="button"
+                className="outline side-action"
+                onClick={() => sideAction()}
+                disabled={error === "Ölçü alanlarını kontrol edin."}
+                title={
+                  isOutside(r)
+                    ? "Odada uygun bir yer bul"
+                    : "Planın yanında görünür şekilde beklet"
+                }
+              >
+                {isOutside(r) ? (
+                  <>
+                    <MoveLeft />
+                    Odaya al
+                  </>
+                ) : (
+                  <>
+                    Kenara al
+                    <MoveRight />
+                  </>
+                )}
+              </button>
+            )
+          )}
         </div>
         <ItemPreview item={model} />
         {locked ? (

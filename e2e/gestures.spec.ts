@@ -119,7 +119,8 @@ test("2B taslak bırakılınca boş zeminden kaydırma konumu değiştirmez", as
   await p.mouse.down();
   await p.mouse.move(x - 70, y);
   expect((await ink(p)).green).toBeGreaterThan(100);
-  await p.mouse.move(x + 280, y);
+  // Cross the wall with the centre, leaving part of the table inside.
+  await p.mouse.move(x + 175, y);
   await expect(p.locator(".notice.warning")).toBeVisible();
   const invalid = await ink(p);
   expect(invalid.green).toBe(0);
@@ -131,7 +132,7 @@ test("2B taslak bırakılınca boş zeminden kaydırma konumu değiştirmez", as
   await p.keyboard.press("Enter");
   expect(await items(p)).toEqual(placed);
   // The centre is now outside the room. Grab it again without leaving the draft.
-  await drag(p, x + 280, y, -325);
+  await drag(p, x + 175, y, -220);
   expect((await ink(p)).green).toBeGreaterThan(100);
   await expect(button(p, "Yerleşimi onayla")).toBeEnabled();
   expect(await items(p)).toEqual(placed);

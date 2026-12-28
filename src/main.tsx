@@ -3,7 +3,7 @@ import { sizeLabel } from "./measurements";
 import { FloorPanel } from "./FloorPanel";
 import { daire } from "./daire";
 import { logo } from "./assets";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ChevronDown,
@@ -43,7 +43,6 @@ import {
   area,
   sharedDoors,
   bounds,
-  placementError,
   doorWarning,
   roomError,
   findSpot,
@@ -52,6 +51,14 @@ import {
   changeItem,
 } from "./geometry";
 import { nextRoom } from "./planSketch";
+import {
+  outsideRoom,
+  freeSideSpot,
+  storeOutside,
+  canWait,
+  isOutside,
+  locationError,
+} from "./outside";
 import { parseProject, projectLimits } from "./validation";
 import {
   load,
@@ -166,10 +173,16 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     timer = useRef(0),
     exp = useRef<(() => string) | null>(null),
     input = useRef<HTMLInputElement>(null);
-  const room = p.rooms.find((r) => r.id === focus) || p.rooms[0],
-    item = room.items.find((i) => i.id === sel);
+  const room = p.rooms.find((r) => r.id === focus) || p.rooms[0];
+  const outside = useMemo(
+    () => outsideRoom(all ? p.rooms : [room], p.outside),
+    [p, room, all],
+  );
+  const waiting = outside.items.find((i) => i.id === sel);
+  const item = waiting ?? room.items.find((i) => i.id === sel);
   const linked = tab === "Eşyalar" ? sharedDoors(room, p.rooms) : [];
-  const target = draft || (item ? { r: room, i: item } : undefined);
+  const target =
+    draft || (item ? { r: waiting ? outside : room, i: item } : undefined);
   const live =
     preview && preview.i.id === target?.i.id && !invalid.length
       ? preview
@@ -177,10 +190,12 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
   const error = invalid.length
     ? "Ölçü alanlarını kontrol edin."
     : draft
-      ? placementError(draft.i, draft.r, p.rooms)
+      ? locationError(draft.i, draft.r, p.rooms)
       : null;
   const fresh =
-    !!draft && !p.rooms.some((r) => r.items.some((i) => i.id === draft.i.id));
+    !!draft &&
+    !outside.items.some((i) => i.id === draft.i.id) &&
+    !p.rooms.some((r) => r.items.some((i) => i.id === draft.i.id));
   function fail(s: string) {
     say(s);
     clearTimeout(timer.current);
@@ -327,7 +342,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
   function pick(r?: Room, i?: Item) {
     cancel();
     say("");
-    if (r) setFocus(r.id);
+    if (r && !isOutside(r)) setFocus(r.id);
     select(i?.id);
     if (i) show(true);
     else if (small()) show(false);
@@ -337,10 +352,17 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       fail("Ölçü alanlarını kontrol edin.");
       return;
     }
-    const err = placementError(i, r, p.rooms);
+    const err = locationError(i, r, p.rooms);
+    const aside = isOutside(r);
     // A blocked drop stays on the canvas. Further drags only correct the
     // draft, so cancelling restores the original item (or the staging tray).
-    if (err || (draft && intent !== "confirm" && intent !== "external")) {
+    if (
+      err ||
+      (draft &&
+        intent !== "confirm" &&
+        intent !== "external" &&
+        !(aside && intent === "drag"))
+    ) {
       say("");
       choose(null);
       setDraft({ i, r, dropped: intent !== "edit" || draft?.dropped });
@@ -348,8 +370,10 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       if (intent === "external" && small()) show(false);
       return;
     }
+    const others = p.outside?.filter((o) => o.item.id !== i.id);
     const result = {
       ...p,
+      outside: aside ? [...(others ?? []), storeOutside(i, outside)] : others,
       staged: p.staged?.filter((a) => a.id !== i.id),
       rooms: p.rooms.map((a) => {
         const idx = a.items.findIndex((b) => b.id === i.id);
@@ -367,10 +391,10 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       }),
     };
     if (commit(result)) {
-      const warning = doorWarning(i, r);
+      const warning = !aside && doorWarning(i, r);
       if (warning) fail(warning);
       setDraft(undefined);
-      setFocus(r.id);
+      if (!aside) setFocus(r.id);
       select(i.id);
       setTool("select");
       if (intent === "confirm" || intent === "external") {
@@ -385,6 +409,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     if (
       commit({
         ...p,
+        outside: p.outside?.filter((o) => o.item.id !== i.id),
         rooms: p.rooms.map((r) =>
           r.items.some((a) => a.id === i.id)
             ? { ...r, items: r.items.filter((a) => a.id !== i.id) }
@@ -399,15 +424,15 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       if (small()) show(false);
     }
   }
-  function restore(i: Item) {
-    const b = bounds(room.points);
+  function restore(i: Item, destination = room) {
+    const b = bounds(destination.points);
     const item = { ...i, x: b.minX + b.w / 2, y: b.minY + b.d / 2 };
     cancel();
     say("");
     setTool("select");
     setDraft({
-      i: findSpot(item, room, p.rooms) || snapToWall(item, room),
-      r: room,
+      i: findSpot(item, destination, p.rooms) || snapToWall(item, destination),
+      r: destination,
     });
     show(true);
   }
@@ -427,12 +452,20 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     if (!target) return;
     const { r, i } = target;
     const next = changeItem(i, patch, r);
-    if (draft || placementError(next, r, p.rooms))
+    if (draft || locationError(next, r, p.rooms))
       setDraft({ ...draft, r, i: next });
     else move(r, next);
   }
   function spot() {
     if (!target) return;
+    if (isOutside(target.r)) {
+      setDraft({
+        r: outside,
+        i: freeSideSpot(target.i, outside),
+        dropped: true,
+      });
+      return;
+    }
     const i = findSpot(target.i, target.r, p.rooms);
     if (!i) return fail("Uygun yer bulunamadı. Ölçüyü veya açıyı değiştirin.");
     setDraft({ r: target.r, i });
@@ -441,6 +474,17 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     if (draft && !error) move(draft.r, draft.i, "confirm");
   }
   function remove() {
+    if (waiting) {
+      if (
+        !waiting.locked &&
+        commit({
+          ...p,
+          outside: p.outside?.filter((o) => o.item.id !== waiting.id),
+        })
+      )
+        cancel();
+      return;
+    }
     if (
       item &&
       !item.locked &&
@@ -799,6 +843,20 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                 key={target.i.id}
                 target={live ?? target}
                 model={target.i}
+                destinations={all && p.rooms.length > 1 ? p.rooms : undefined}
+                sideAction={
+                  !target.i.locked && canWait(target.i)
+                    ? (destination) => {
+                        if (isOutside(target.r)) restore(target.i, destination);
+                        else
+                          move(
+                            outside,
+                            freeSideSpot(target.i, outside),
+                            "external",
+                          );
+                      }
+                    : undefined
+                }
                 park={target.i.locked ? undefined : () => park(target.i)}
                 isNew={fresh}
                 draft={!!draft}
@@ -807,7 +865,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                 close={back}
                 remove={remove}
                 duplicate={() => start(target.i.kind, target.i)}
-                error={live ? placementError(live.i, live.r, p.rooms) : error}
+                error={live ? locationError(live.i, live.r, p.rooms) : error}
                 spot={spot}
                 mobile={() => show(false)}
               />
@@ -881,18 +939,41 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                           <ArrowRight />
                         </button>
                       ))}
-                      {!room.items.length && !linked.length && (
-                        <div className="empty">
-                          <Boxes />
-                          Bu oda boş.
-                          <button
-                            className="outline"
-                            onClick={() => go("Mobilya")}
-                          >
-                            Mobilya ekle
-                          </button>
-                        </div>
+                      {outside.items.length > 0 && (
+                        <>
+                          <h3 className="subtitle">
+                            Plan dışında · {outside.items.length}
+                          </h3>
+                          {outside.items.map((i) => (
+                            <button
+                              key={i.id}
+                              className="room-row"
+                              onClick={() => pick(outside, i)}
+                            >
+                              <ItemPhoto item={i} />
+                              <div>
+                                <strong>{i.name}</strong>
+                                <small>{sizeLabel(i, true)}</small>
+                              </div>
+                              {i.locked ? <Lock /> : <ArrowRight />}
+                            </button>
+                          ))}
+                        </>
                       )}
+                      {!room.items.length &&
+                        !linked.length &&
+                        !outside.items.length && (
+                          <div className="empty">
+                            <Boxes />
+                            Bu oda boş.
+                            <button
+                              className="outline"
+                              onClick={() => go("Mobilya")}
+                            >
+                              Mobilya ekle
+                            </button>
+                          </div>
+                        )}
                     </>
                   )}
                 </div>
@@ -901,6 +982,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
           )}
         </aside>
         <Workspace
+          outside={outside}
           radius={radius}
           park={park}
           tray={{
@@ -1106,8 +1188,11 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
             </p>
             <p>
               <b>3. Deneyin ve saklayın</b>“Renk ve doku” sekmesinden bir parça
-              seçin. Eşyayı başka bir odada denemek için “Çalışma alanına al”a
-              basın. Hedef odayı açıp sağ alttaki kutudan eşyayı seçin.
+              seçin. Eşyayı görünür tutmak için planın tamamen dışına sürükleyin
+              veya “Kenara al”a basın. Oda değiştirdiğinizde de planın yanında
+              bekler. Geri sürükleyin veya “Odaya al”ı seçip yerini onaylayın.
+              Eşyayı sağ alttaki kutuda saklamak için “Çalışma alanına al”ı
+              kullanın.
             </p>
             <p>
               <b>4. Görüş açısını değiştirin</b>Boş alanda sürükleyin veya alt

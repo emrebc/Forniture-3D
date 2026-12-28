@@ -900,6 +900,21 @@ aside {
 }
 .chosen-item > div {
   min-width: 0;
+  flex: 1;
+}
+.chosen-item .side-action {
+  flex-shrink: 0;
+  font-size: 12px;
+  padding: 0 10px;
+  height: 33px;
+  gap: 6px;
+}
+.side-action svg {
+  width: 15px;
+}
+.chosen-item select.side-action {
+  width: 101px;
+  cursor: pointer;
 }
 .chosen-item input {
   font-weight: 680;

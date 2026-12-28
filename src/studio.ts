@@ -36,6 +36,8 @@ export type Frame = {
   context?: Room[];
   fixed?: Room[];
   rooms: Room[];
+  outside?: Room;
+  fitItems?: Item[];
   plan: boolean;
   all: boolean;
   selected?: string;
@@ -138,14 +140,14 @@ export class Studio {
     return gripAt(this.grips, p, touch);
   }
   hit(p: Point) {
-    const { rooms, plan, positioning, selected } = this.frame,
+    const { rooms, plan, positioning, selected, outside } = this.frame,
       ground = this.floor(p);
     const room = rooms.find((r) => inside(ground, world(r)));
     // The pending object can overlap a taller object or sit beyond the
     // perimeter. Allow it to be picked back up there, even outside any room.
     if (positioning && selected) {
       if (plan) {
-        for (const owner of rooms) {
+        for (const owner of outside ? [...rooms, outside] : rooms) {
           const item = owner.items.find((i) => i.id === selected);
           if (
             item &&
@@ -164,6 +166,10 @@ export class Studio {
             item: obj.userData.item as Item,
           };
       }
+    }
+    if (plan && outside) {
+      const item = outside.items.find((i) => inside(ground, footprint(i)));
+      if (item) return { room: outside, item };
     }
     if (!plan) {
       const targets = [...this.cache.values()]
@@ -233,6 +239,15 @@ export class Studio {
         const t = vec(p).applyMatrix4(cam.matrixWorldInverse);
         projected.push({ x: t.x, y: t.y });
       }
+    // Only committed objects affect the frame. Pulling a draft across the
+    // perimeter must never move the camera underneath the pointer.
+    for (const i of f.fitItems ?? []) {
+      for (const p of footprint(i))
+        for (const h of [i.base, i.base + i.h]) {
+          const t = vec(p, h).applyMatrix4(cam.matrixWorldInverse);
+          projected.push({ x: t.x, y: t.y });
+        }
+    }
     const ext = bounds(projected);
     const compact = w < 540,
       pad = f.compactPreview ? 12 : compact ? 39 : 67,
@@ -290,18 +305,20 @@ export class Studio {
           s,
         );
       }
-    for (const r of rooms) {
+    const layers = f.outside?.items.length ? [...rooms, f.outside] : rooms;
+    for (const r of layers) {
+      const outside = r === f.outside;
       const pts = world(r);
-      const linked = faces[rooms.indexOf(r)];
+      const linked = outside ? [] : faces[rooms.indexOf(r)];
       const section =
-        all && f.cut && !plan && !top
+        !outside && all && f.cut && !plan && !top
           ? planSection(
               r,
               rooms,
               linked.map((l) => l.face),
             )
           : undefined;
-      if (!plan) {
+      if (!outside && !plan) {
         const house = get(
           r.id,
           JSON.stringify([
@@ -318,7 +335,7 @@ export class Studio {
         house.userData.day.update(r);
         house.position.set(r.x, 0, r.y);
         house.children.forEach((o) => o.userData.update?.(vx, vy, top));
-      } else {
+      } else if (!outside) {
         outline(
           g,
           pts.map((p) => this.project(p)),
@@ -363,7 +380,7 @@ export class Studio {
             () => makeModel(source, source.decor),
           );
           obj.scale.set(i.w / source.w, 1, i.d / source.d);
-          if (isRug(i.kind))
+          if (!outside && isRug(i.kind))
             obj.traverse((o) => {
               if (o instanceof T.Mesh)
                 this.cache.get(r.id)!.obj.userData.day.bind(o.material);
@@ -376,7 +393,8 @@ export class Studio {
             i.y + r.y,
           );
           obj.rotation.y = -rad(i.angle);
-          const mounted = i.kind === "cabinet" && i.base > 100 && flush(i, r);
+          const mounted =
+            !outside && i.kind === "cabinet" && i.base > 100 && flush(i, r);
           const cut =
             (isWall(i.kind) ||
               mounted ||
@@ -402,6 +420,7 @@ export class Studio {
         else this.symbol(i, r);
         if (active) marks.push(() => this.floorMark(i, r, err, true, false));
       }
+      if (outside) continue;
       for (const { owner, door, face } of linked) {
         if (section?.clipped(face)) continue;
         if (plan) {
@@ -772,7 +791,10 @@ export class Studio {
       );
       const pad = Math.min(this.w / 2, Math.max(64, 4 * text.length + 12));
       const x = Math.max(pad, Math.min(this.w - pad, box.minX + box.w / 2));
-      const obstacles = this.frame.rooms.flatMap((room) =>
+      const layers = this.frame.outside
+        ? [...this.frame.rooms, this.frame.outside]
+        : this.frame.rooms;
+      const obstacles = layers.flatMap((room) =>
         room.items.flatMap((other) => {
           if (
             other.id === i.id ||
@@ -793,12 +815,16 @@ export class Studio {
             : [otherBox];
         }),
       );
+      // Small objects have offset handles. Also keep the label clear of the
+      // staging button, including its mobile icon and counter.
+      const offset = Math.max(22, 39 - box.d / 2);
+      const bottom = x + pad > this.w - 200 ? this.h - 145 : this.h - 78;
       const candidates = [
-        box.maxY + 21,
-        box.minY - 21,
-        box.maxY + 49,
-        box.minY - 49,
-      ].filter((y) => y > 76 && y < this.h - 78);
+        box.maxY + offset,
+        box.minY - offset,
+        box.maxY + offset + 28,
+        box.minY - offset - 28,
+      ].filter((y) => y > 76 && y < bottom);
       const clear = (y: number) =>
         !this.occupied.some(
           (p) => Math.abs(x - p.x) < pad + 46 && Math.abs(y - p.y) < 38,
@@ -811,7 +837,7 @@ export class Studio {
         ) ??
         candidates.find(clear) ??
         candidates[0] ??
-        Math.min(this.h - 88, Math.max(86, box.minY + box.d / 2));
+        Math.min(bottom, Math.max(86, box.minY + box.d / 2));
       this.label({ x, y }, text, 0, err ? "#bf1818" : "#08643c");
       if (
         (this.frame.handles || this.frame.resizing) &&

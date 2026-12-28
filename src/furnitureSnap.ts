@@ -1,4 +1,5 @@
-import { footprint, isWall, placementError, sharesLayer } from "./geometry";
+import { footprint, isWall, sharesLayer } from "./geometry";
+import { locationError } from "./outside";
 import { ellipseKind } from "./measurements";
 import type { Item, Point, Room } from "./types";
 
@@ -194,6 +195,6 @@ export function snapFurniture(
     const key = i.x + "," + i.y;
     if (tried.has(key)) continue;
     tried.add(key);
-    if (!placementError(i, room, rooms)) return { i, guide };
+    if (!locationError(i, room, rooms)) return { i, guide };
   }
 }
