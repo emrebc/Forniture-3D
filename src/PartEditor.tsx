@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Pipette } from "lucide-react";
 import { isDining } from "./dining";
 import { editableFinishes, finishChange } from "./parts";
-import { Icon } from "./common";
+import { ColorInput, Icon } from "./common";
 import type { Item } from "./types";
 
 const palette = [
@@ -35,49 +35,43 @@ export function ColorField({
   value,
   onChange,
 }: {
-  value: string;
+  value: string | undefined;
   onChange: (color: string) => void;
 }) {
-  const [hex, set] = useState(value);
+  const [hex, set] = useState(value ?? "");
   const valid = /^#?[0-9a-f]{6}$/i.test(hex);
-  const picker = useRef<HTMLInputElement>(null);
-  // Native color controls report many intermediate input events while dragging.
-  // A single change event commits the color and creates one undo entry.
-  useLayoutEffect(() => {
-    const el = picker.current!;
-    const commitColor = () => {
-      if (el.value !== value) onChange(el.value);
-    };
-    el.addEventListener("change", commitColor);
-    return () => el.removeEventListener("change", commitColor);
-  }, [value, onChange]);
+  const invalid = !valid && (value !== undefined || hex !== "");
   function commit() {
     if (!valid) {
-      set(value);
+      set(value ?? "");
       return;
     }
     const result = ("#" + hex.replace("#", "")).toLowerCase();
-    if (result !== value.toLowerCase()) onChange(result);
+    if (result !== value?.toLowerCase()) onChange(result);
     set(result);
   }
   return (
     <>
       <div className="custom-color">
         <label title="Özel renk seç" className="color-picker">
-          <span style={{ backgroundColor: value }} />
+          <span
+            className={value ? undefined : "mixed-color"}
+            style={{ backgroundColor: value }}
+          />
           <Pipette />
-          <input
-            type="color"
-            aria-label="Özel renk seç"
-            ref={picker}
-            defaultValue={value}
+          <ColorInput
+            label="Özel renk seç"
+            value={value}
+            initial="#deb991"
+            onChange={onChange}
           />
         </label>
         <label className="inputrow">
           HEX
           <input
             aria-label="HEX renk kodu"
-            aria-invalid={!valid}
+            aria-invalid={invalid}
+            placeholder={value ? undefined : "—"}
             spellCheck={false}
             maxLength={7}
             value={hex}
@@ -90,13 +84,13 @@ export function ColorField({
               }
               if (e.key === "Escape") {
                 e.stopPropagation();
-                set(value);
+                set(value ?? "");
               }
             }}
           />
         </label>
       </div>
-      {!valid && (
+      {invalid && (
         <small className="danger">6 basamaklı bir renk kodu girin.</small>
       )}
     </>

@@ -169,6 +169,39 @@ export function Field({
     </label>
   );
 }
+export function ColorInput({
+  value,
+  initial,
+  label,
+  onChange,
+}: {
+  value: string | undefined;
+  initial: string;
+  label: string;
+  onChange: (color: string) => void;
+}) {
+  const picker = useRef<HTMLInputElement>(null);
+  // Native color controls report many intermediate input events while dragging.
+  // A single change event commits the color and creates one undo entry.
+  useLayoutEffect(() => {
+    const el = picker.current!;
+    const commitColor = () => {
+      if (el.value !== value) onChange(el.value);
+    };
+    el.addEventListener("change", commitColor);
+    return () => el.removeEventListener("change", commitColor);
+  }, [value, onChange]);
+  return (
+    <input
+      key={value}
+      ref={picker}
+      type="color"
+      aria-label={label}
+      defaultValue={value ?? initial}
+    />
+  );
+}
+
 export function Colors({
   label,
   value,
@@ -184,7 +217,7 @@ export function Colors({
   ],
 }: {
   label: string;
-  value: string;
+  value: string | undefined;
   change: (s: string) => void;
   colors?: string[];
 }) {
@@ -192,7 +225,9 @@ export function Colors({
     <div className="color-set">
       <div className="row">
         <strong>{label}</strong>
-        <span className="muted">{value.toUpperCase()}</span>
+        <span className="muted">
+          {value?.toUpperCase() ?? "Farklı renkler"}
+        </span>
       </div>
       <div className="swatches">
         {colors.map((c) => (
@@ -202,6 +237,7 @@ export function Colors({
             title={c}
             aria-label={label + " " + c}
             style={{ background: c }}
+            aria-pressed={value === c}
             className={value === c ? "chosen" : ""}
           >
             {value === c && <Check />}
@@ -209,11 +245,11 @@ export function Colors({
         ))}
         <label title="Özel renk">
           <Palette />
-          <input
-            type="color"
-            aria-label={label + " özel renk"}
+          <ColorInput
+            label={label + " özel renk"}
             value={value}
-            onChange={(e) => change(e.target.value)}
+            initial="#f2ece1"
+            onChange={change}
           />
         </label>
       </div>

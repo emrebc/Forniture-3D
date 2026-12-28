@@ -61,7 +61,7 @@ import {
   rememberView,
   recallView,
 } from "./storage";
-import { Colors, Dialog, Icon, Validation } from "./common";
+import { Dialog, Icon, Validation } from "./common";
 import { Workspace, sized } from "./Workspace";
 import type { Target, Tool } from "./Workspace";
 import { Catalog, Details, Rooms, photo, titles } from "./panels";
@@ -820,54 +820,19 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                 />
               ) : (
                 <div className="scroll other-panel">
-                  <h3>{room.name}</h3>
                   {tab === "Yüzeyler" ? (
-                    <>
-                      <Colors
-                        label="Duvar rengi"
-                        value={room.wall}
-                        change={(wall) => replace({ ...room, wall })}
-                        colors={[
-                          "#f2ece1",
-                          "#eee9df",
-                          "#ded7cb",
-                          "#d6ddcb",
-                          "#d2dce2",
-                          "#b9b0ab",
-                          "#636b62",
-                        ]}
-                      />
-                      <FloorPanel
-                        uniform={p.rooms.every(
-                          (a) =>
-                            a.floor === room.floor && a.finish === room.finish,
-                        )}
-                        room={room}
-                        change={(patch, whole) => {
-                          if (!whole) replace({ ...room, ...patch });
-                          else
-                            commit({
-                              ...p,
-                              rooms: p.rooms.map((r) => ({ ...r, ...patch })),
-                            });
-                        }}
-                      />
-                      <button
-                        className="outline wide"
-                        onClick={() =>
-                          replace({
-                            ...room,
-                            wall: "#f2ece1",
-                            floor: "#deb991",
-                            finish: undefined,
-                          })
-                        }
-                      >
-                        Tüm yüzeyleri sıfırla
-                      </button>
-                    </>
+                    <FloorPanel
+                      rooms={p.rooms}
+                      room={all ? undefined : room}
+                      choose={(r) => {
+                        switchRoom(r);
+                        show(true);
+                      }}
+                      update={(rooms) => commit({ ...p, rooms })}
+                    />
                   ) : (
                     <>
+                      <h3>{room.name}</h3>
                       {room.items.map((i) => (
                         <button
                           key={i.id}

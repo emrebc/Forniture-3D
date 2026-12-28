@@ -118,10 +118,14 @@ test("laminate can be applied to every floor and reversed in one step", async ({
   page: p,
 }) => {
   await p.goto("/?plan=110&view=2d");
+  await p.locator(".room-list button").filter({ hasText: "Salon" }).click();
   await btn(p, "Yüzeyler").click();
   await btn(p, "Laminat").click();
   await btn(p, "Gri meşe").click();
   const one = await data(p);
+  expect(
+    one.rooms.filter((r) => r.finish === "laminate").map((r) => r.name),
+  ).toEqual(["Salon"]);
   await btn(p, "Zemini tüm eve uygula").click();
   await expect(btn(p, "Tüm odalarda aynı zemin")).toBeDisabled();
   const all = await data(p);
@@ -246,4 +250,92 @@ test("a floor lamp shows three direct finish buttons with no separate trim", asy
   expect(lamp.kind).toBe("lamp");
   expect(lamp.color).toBe("#365c5d");
   expect(lamp.parts).toEqual({ base: "#764728" });
+});
+
+test("Mutfak → Tüm ev → Yüzeyler uses the entire home and restores all finishes in a single undo", async ({
+  page: p,
+}) => {
+  await p.goto("/?plan=110&view=3d");
+  const before = await data(p);
+  await p.locator(".room-list button").filter({ hasText: "Mutfak" }).click();
+  await p.locator("button.room-row").filter({ hasText: "Tüm ev" }).click();
+  await btn(p, "Yüzeyler").click();
+  const scope = p.getByLabel("Yüzeylerin uygulanacağı alan");
+  await expect(scope).toHaveValue("");
+  await expect(p.getByText("Farklı kaplamalar", { exact: true })).toBeVisible();
+  await expect(p.locator(".floor-choices [aria-pressed=true]")).toHaveCount(0);
+  await expect(btn(p, "Zemini tüm eve uygula")).toHaveCount(0);
+  expect(await data(p)).toEqual(before);
+  await btn(p, "Parke").click();
+  const after = await data(p);
+  expect(after.rooms).toEqual(
+    before.rooms.map((r) => ({ ...r, floor: "#deb991", finish: undefined })),
+  );
+  await btn(p, "Geri al (⌘Z)").click();
+  expect(await data(p)).toEqual(before);
+  await btn(p, "Yinele (⇧⌘Z)").click();
+  expect(await data(p)).toEqual(after);
+  await btn(p, "Laminat").click();
+  await btn(p, "Gri meşe").click();
+  expect((await data(p)).rooms).toEqual(
+    before.rooms.map((r) => ({ ...r, finish: "laminate", floor: "#bbb8b0" })),
+  );
+  await scope.selectOption({ label: "Mutfak" });
+  await expect(btn(p, "Oda seç")).toContainText("Mutfak");
+  await btn(p, "Seramik").click();
+  const mixed = await data(p);
+  expect(
+    mixed.rooms.filter((r) => r.finish === "tile").map((r) => r.name),
+  ).toEqual(["Mutfak"]);
+  await btn(p, "Oda seç").click();
+  await p
+    .locator(".room-choice .popup button")
+    .filter({ hasText: "Tüm ev" })
+    .click();
+  await expect(scope).toHaveValue("");
+  await expect(p.getByText("Farklı kaplamalar", { exact: true })).toBeVisible();
+});
+
+test("shared tint does not replace different materials and surface reset follows the visible scope", async ({
+  page: p,
+}) => {
+  await p.goto("/?plan=110&view=2d");
+  await btn(p, "Yüzeyler").click();
+  const before = await data(p);
+  const field = p.getByLabel("HEX renk kodu");
+  await expect(field).toHaveValue("");
+  await expect(field).toHaveAttribute("aria-invalid", "false");
+  await field.fill("#c9d5da");
+  await field.press("Enter");
+  const tinted = await data(p);
+  expect(tinted.rooms).toEqual(
+    before.rooms.map((r) => ({ ...r, floor: "#c9d5da" })),
+  );
+  await btn(p, "Duvar rengi #d6ddcb").click();
+  const walls = await data(p);
+  expect(walls.rooms).toEqual(
+    tinted.rooms.map((r) => ({ ...r, wall: "#d6ddcb" })),
+  );
+  await btn(p, "Tüm evin yüzeylerini sıfırla").click();
+  expect((await data(p)).rooms).toEqual(
+    before.rooms.map((r) => ({
+      ...r,
+      wall: "#f2ece1",
+      floor: "#deb991",
+      finish: undefined,
+    })),
+  );
+  await btn(p, "Geri al (⌘Z)").click();
+  expect(await data(p)).toEqual(walls);
+  await p
+    .getByLabel("Yüzeylerin uygulanacağı alan")
+    .selectOption({ label: "Mutfak" });
+  await btn(p, "Odanın yüzeylerini sıfırla").click();
+  expect((await data(p)).rooms).toEqual(
+    walls.rooms.map((r) =>
+      r.name === "Mutfak"
+        ? { ...r, wall: "#f2ece1", floor: "#deb991", finish: undefined }
+        : r,
+    ),
+  );
 });

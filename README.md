@@ -48,7 +48,7 @@ Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL
 - **Ölçü ve konum** altında yuvarlak ürünlerde yarıçap veya çap girin. Örneğin 55 cm yarıçap, 110 cm çapa karşılık gelir. Masa için girilen ölçü tablaya aittir. Panel ayrıca sandalyeler dahil toplam genişliği gösterir. Önceki sürümde elips yapılmış modellerin genişlik ve derinliği korunur.
 - **Çalışma alanı** eşyaları odaların dışında saklar. Özelliklerdeki kutu simgesine basın veya eşyayı sağ alttaki kutuya sürükleyin. Diğer odaya geçip kutuyu açın. Kartı seçin ya da görselini planda istediğiniz yere sürükleyin. Vazgeçerseniz veya yerleşim geçersizse kart kutuda kalır. Kayıt ve JSON dosyası bu alanı da içerir.
 - **Yapı → Balkon kapısı** ile sürgülü kapı eklenir. İlk çizimde **Kapı ekle → Kapı tipi** seçicisi de kullanılabilir. Balkon kapısı dış duvara yerleşir, başka bir oda veya ortak geçiş açmaz.
-- **Yüzeyler** altında her kaplama için sekiz hazır renk ile özel renk girişi vardır. Seçtiğiniz zemini tek işlemde tüm eve uygulayıp geri alabilirsiniz.
+- **Yüzeyler** altında her kaplama için sekiz hazır renk ile özel renk girişi vardır. Panelde seçili odayı veya **Tüm ev** seçimini kontrol edin. **Tüm ev** görünümünde kaplama, renk ve sıfırlama işlemleri bütün odalara uygulanır. Sadece zemin rengini değiştirirseniz odaların mevcut kaplamaları korunur. Her değişikliği tek adımda geri alabilirsiniz.
 
 ![Mutfakta yuvarlak masa ve yarıçap girişi](docs/yaricap.png)
 
