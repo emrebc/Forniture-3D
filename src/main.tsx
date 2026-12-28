@@ -33,10 +33,11 @@ import {
   Grid2X2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { uid, blankRoom, fmt, sample } from "./catalog";
+import { uid, fmt, sample } from "./catalog";
 import type { Project, Room, Kind, Item } from "./types";
 import {
   area,
+  sharedDoors,
   bounds,
   placementError,
   doorWarning,
@@ -46,7 +47,7 @@ import {
   snapToWall,
   changeItem,
 } from "./geometry";
-import { world } from "./interior";
+import { nextRoom } from "./planSketch";
 import { parseProject, projectLimits } from "./validation";
 import {
   load,
@@ -130,11 +131,12 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     input = useRef<HTMLInputElement>(null);
   const room = p.rooms.find((r) => r.id === focus) || p.rooms[0],
     item = room.items.find((i) => i.id === sel);
+  const linked = tab === "Eşyalar" ? sharedDoors(room, p.rooms) : [];
   const target = draft || (item ? { r: room, i: item } : undefined);
   const error = invalid.length
     ? "Ölçü alanlarını kontrol edin."
     : draft
-      ? placementError(draft.i, draft.r)
+      ? placementError(draft.i, draft.r, p.rooms)
       : null;
   const fresh =
     !!draft && !p.rooms.some((r) => r.items.some((i) => i.id === draft.i.id));
@@ -251,31 +253,24 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     }
     return false;
   }
-  function saveDrawing(value: Room) {
-    const exists = p.rooms.some((r) => r.id === value.id),
-      b = bounds(value.points);
-    const r = exists
-      ? value
-      : { ...value, x: value.x - b.minX, y: value.y - b.minY };
-    const err = roomError(r, p.rooms);
-    if (err) return err;
-    if (r.points.length > 100) return "Bir oda en fazla 100 köşeli olabilir.";
-    if (
-      !commit({
-        ...p,
-        rooms: exists
-          ? p.rooms.map((old) => (old.id === r.id ? r : old))
-          : [...p.rooms, r],
-      })
-    )
-      return "Oda kaydedilemedi. Ölçüleri ve adı kontrol edin.";
+  function saveDrawing(rooms: Room[], selected: Room) {
+    try {
+      parseProject(JSON.stringify({ ...p, rooms }));
+    } catch (e) {
+      return (e as Error).message;
+    }
+    if (!commit({ ...p, rooms }))
+      return "Plan kaydedilemedi. Ölçüleri kontrol edin.";
     editor(undefined);
-    switchRoom(r);
+    switchRoom(selected);
+    if (rooms.length > 1 && (rooms.length !== p.rooms.length || all)) {
+      setAll(true);
+      setPlan(true);
+    }
     return null;
   }
   function addRoom() {
-    const b = bounds(p.rooms.flatMap(world));
-    editor(blankRoom("Oda " + (p.rooms.length + 1), 400, 350, b.maxX, b.minY));
+    editor(nextRoom(p.rooms));
   }
   function pick(r?: Room, i?: Item) {
     cancel();
@@ -294,7 +289,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       setDraft({ i, r });
       return;
     }
-    const err = placementError(i, r);
+    const err = placementError(i, r, p.rooms);
     if (err) {
       fail(err);
       return;
@@ -333,7 +328,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     const i = copy
       ? { ...copy, id: uid(), locked: false }
       : { ...sized(kind, room), x: b.minX + b.w / 2, y: b.minY + b.d / 2 };
-    const valid = findSpot(i, room);
+    const valid = findSpot(i, room, p.rooms);
     select(undefined);
     setDraft({ r: room, i: valid || snapToWall(i, room) });
     setTool("select");
@@ -343,12 +338,12 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     if (!target) return;
     const { r, i } = target;
     const next = changeItem(i, patch, r);
-    if (draft || placementError(next, r)) setDraft({ r, i: next });
+    if (draft || placementError(next, r, p.rooms)) setDraft({ r, i: next });
     else move(r, next);
   }
   function spot() {
     if (!target) return;
-    const i = findSpot(target.i, target.r);
+    const i = findSpot(target.i, target.r, p.rooms);
     if (!i) return fail("Uygun yer bulunamadı. Ölçüyü veya açıyı değiştirin.");
     setDraft({ r: target.r, i });
   }
@@ -812,7 +807,21 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                           {i.locked ? <Lock /> : <ArrowRight />}
                         </button>
                       ))}
-                      {!room.items.length && (
+                      {linked.map(({ door, owner }) => (
+                        <button
+                          key={door.id}
+                          className="room-row"
+                          onClick={() => pick(owner, door)}
+                        >
+                          <img src={photo("door")} alt="" />
+                          <div>
+                            <strong>Ortak kapı · {owner.name}</strong>
+                            <small>{owner.name} odasında düzenle</small>
+                          </div>
+                          <ArrowRight />
+                        </button>
+                      ))}
+                      {!room.items.length && !linked.length && (
                         <div className="empty">
                           <Boxes />
                           Bu oda boş.
@@ -918,9 +927,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       {edit && (
         <RoomEditor
           room={edit}
-          neighbors={
-            p.rooms.some((r) => r.id === edit.id) ? p.rooms : undefined
-          }
+          neighbors={p.rooms}
           onClose={() => editor(undefined)}
           onSave={saveDrawing}
         />
@@ -1002,10 +1009,11 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
         <Dialog title="Forma ile ilk adımlar" close={() => dialog(null)}>
           <div className="how">
             <p>
-              <b>1. Planınızı çizin</b>İlk köşeyi seçip duvarları çizin veya
-              “Oda sayısıyla başla” ile ölçüleri girin. Yapı bölümünde “Kiriş ve
-              duvar detayı”nı açın. Planda bir duvar seçip tavandan sarkan
-              kiriş, girinti veya çıkıntı ekleyin.
+              <b>1. Planınızı çizin</b>İlk köşeyi seçip duvarları çizin. Odayı
+              kapatın, “Kapı ekle” ile duvarı seçin ve “Oda ekle” ile aynı
+              planda devam edin. Yapı bölümünde “Kiriş ve duvar detayı”nı açın.
+              Planda bir duvar seçip tavandan sarkan kiriş, girinti veya çıkıntı
+              ekleyin.
             </p>
             <p>
               <b>2. Eşyaları yerleştirin</b>Bir karta tıklayıp ölçüleri girin ve

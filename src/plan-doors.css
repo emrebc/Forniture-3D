@@ -1,0 +1,61 @@
+.re-door-align {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.re-door {
+  color: #815e46;
+}
+.re-door[data-status="valid"] {
+  color: #108750;
+}
+.re-door[data-status="invalid"] {
+  color: var(--re-danger);
+}
+.re-door[data-status="neighbor"] {
+  color: #796a59;
+}
+@media (max-width: 690px) and (orientation: portrait) {
+  .re-stack.re-door-fields {
+    gap: 10px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .re-door-fields > :not(.re-field) {
+    grid-column: 1 / -1;
+  }
+  .re-door-fields > .re-field {
+    justify-content: flex-end;
+  }
+  .re-door-fields select {
+    text-overflow: ellipsis;
+  }
+}
+
+.re-door-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.re-door-title h3 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 6px;
+}
+.re-door-title h3 span {
+  color: #64696e;
+  font-weight: 500;
+}
+.re-door-title .re-remove-door {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #efd9d4;
+  border-radius: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+}
+.re-door-title .re-remove-door:hover {
+  background: #fff0eb;
+}

@@ -18,10 +18,11 @@ test("Oda çakışması engellenir ve elle çizilen girintili plan yeniden açı
   await fill("Genişlik", "700");
   await dialog.getByLabel("Genişlik", { exact: true }).blur();
   await expect(
-    dialog.getByRole("button", { name: "Odayı kaydet" }),
+    dialog.getByRole("button", { name: "Planı kaydet" }),
   ).toBeDisabled();
   await expect(dialog.getByRole("status")).toContainText("çakış");
   await press("Vazgeç");
+  await button("Değişiklikleri at").click();
   await button("Oda seç").click();
   await button("Oda ekle").click();
   await fill("Oda adı", "Çalışma odası");
@@ -37,9 +38,9 @@ test("Oda çakışması engellenir ve elle çizilen girintili plan yeniden açı
   await fill("Derinlik", "0,50");
   await fill("Genişlik", "1,00");
   await press("Uygula");
-  await press("Odayı kaydet");
+  await press("Planı kaydet");
   await expect(dialog).toBeHidden();
-  await expect(button("Oda seç")).toContainText("12,1 m²");
+  await expect(button("Oda seç")).toContainText("Tüm ev");
   await page.reload();
   await button("Proje aç").click();
   await page.getByRole("button", { name: /Evim/ }).click();

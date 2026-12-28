@@ -23,8 +23,8 @@ import {
   ScanSearch,
   PanelLeftClose,
 } from "lucide-react";
-import { catalog, categories, fmt, meters, blankRoom } from "./catalog";
-import { Dialog, Icon, Colors, Field, Validation } from "./common";
+import { catalog, categories, fmt, meters } from "./catalog";
+import { Icon, Colors, Field } from "./common";
 import type { Kind, Item, Project, Room } from "./types";
 import { area, bounds, isWall, doorWarning } from "./geometry";
 import { world } from "./interior";
@@ -571,130 +571,5 @@ export function Rooms({
         Ev ölçüsü {meters(box.w)} × {meters(box.d)}
       </p>
     </div>
-  );
-}
-export function NewProject({
-  initialName = "",
-  firstName = "Salon",
-  close,
-  create,
-}: {
-  close: () => void;
-  initialName?: string;
-  firstName?: string;
-  create: (p: Project) => void;
-}) {
-  const [invalid, report] = useState<string[]>([]);
-  const [n, count] = useState(1),
-    [name, setName] = useState(initialName || "Yeni evim");
-  const [rows, setRows] = useState(() =>
-    Array.from({ length: 30 }, (_, j) => ({
-      name:
-        [firstName, "Yatak odası", "Mutfak", "Banyo"][j] || "Oda " + (j + 1),
-      w: j === 0 ? 500 : 400,
-      d: 400,
-    })),
-  );
-  const patch = (j: number, p: Partial<(typeof rows)[0]>) =>
-    setRows(rows.map((r, k) => (k === j ? { ...r, ...p } : r)));
-  function submit() {
-    let x = 0,
-      y = 0,
-      row = 0;
-    const cols = Math.ceil(Math.sqrt(n));
-    const rooms = rows.slice(0, n).map(({ name, w, d }, j) => {
-      if (j && j % cols === 0) {
-        x = 0;
-        y += row;
-        row = 0;
-      }
-      const r = blankRoom(name.trim() || "Oda " + (j + 1), w, d, x, y);
-      x += w;
-      row = Math.max(row, d);
-      return r;
-    });
-    create({ name: name.trim() || "Yeni evim", rooms });
-  }
-  return (
-    <Dialog close={close} title="Oda sayısı ve ölçüler">
-      <p className="description">
-        Odaları santimetreyle tanımlayın. Girinti ve çıkıntıları “Odayı çiz ve
-        düzenle” ile ekleyebilirsiniz.
-      </p>
-      <div className="fields newtitle">
-        <label className="field">
-          Proje adı
-          <input
-            className="plain"
-            value={name}
-            maxLength={80}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          Oda sayısı
-          <select
-            aria-label="Oda sayısı"
-            className="plain"
-            value={n}
-            onChange={(e) => count(+e.target.value)}
-          >
-            {rows.map((_, j) => (
-              <option key={j}>{j + 1}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {n > 3 && (
-        <span className="muted">
-          Tüm odaları düzenlemek için listeyi kaydırın · {n} oda
-        </span>
-      )}
-      <Validation.Provider value={report}>
-        <div className="new-rooms">
-          {rows.slice(0, n).map((r, j) => (
-            <div key={j} className="fields newrow">
-              <label className="field">
-                Oda {j + 1}
-                <input
-                  className="plain"
-                  value={r.name}
-                  maxLength={60}
-                  onChange={(e) => patch(j, { name: e.target.value })}
-                />
-              </label>
-              <Field
-                label="Genişlik"
-                value={r.w}
-                min={1}
-                onChange={(w) => patch(j, { w })}
-              />
-              <Field
-                label="Derinlik"
-                value={r.d}
-                min={1}
-                onChange={(d) => patch(j, { d })}
-              />
-            </div>
-          ))}
-        </div>
-      </Validation.Provider>
-      <p className="description">
-        Odalar boş oluşturulur. Varsa kaydedilmemiş ilk oda çiziminin yerine bu
-        ölçüler kullanılır.
-      </p>
-      <div className="row dialog-actions">
-        <button className="outline" onClick={close}>
-          Vazgeç
-        </button>
-        <button
-          className="primary"
-          disabled={!!invalid.length}
-          onClick={submit}
-        >
-          <Plus /> Projeyi oluştur
-        </button>
-      </div>
-    </Dialog>
   );
 }

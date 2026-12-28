@@ -5,6 +5,7 @@ import { edges, world, lights, remove, roomShape, rad } from "./interior";
 import { meters, fmt } from "./catalog";
 import { area } from "./geometry";
 import { makeModel } from "./models";
+import { sharedDoors } from "./geometry";
 
 export type View = {
   zoom: number;
@@ -16,6 +17,7 @@ export type View = {
 export const home: View = { zoom: 1, az: 34, elev: 35, dx: 0, dy: 0 };
 export type Frame = {
   compactPreview?: boolean;
+  context?: Room[];
   fixed?: Room[];
   rooms: Room[];
   plan: boolean;
@@ -113,7 +115,7 @@ export class Studio {
   hit(p: Point) {
     const { rooms, plan } = this.frame,
       ground = this.floor(p);
-    let room = rooms.find((r) => inside(ground, world(r)));
+    const room = rooms.find((r) => inside(ground, world(r)));
     if (!plan) {
       const targets = [...this.cache.values()]
         .map((v) => v.obj)
@@ -128,8 +130,9 @@ export class Studio {
             item: o.userData.item as Item,
           };
       }
-    }
-    if (room) {
+    } else if (room) {
+      // The footprint is the symbol in plan view. In 3D the space between
+      // table legs or below an overhead beam must stay available for orbit.
       const pt = { x: ground.x - room.x, y: ground.y - room.y };
       const item = [...room.items]
         .sort((a, b) => b.base + b.h - (a.base + a.h))
@@ -223,6 +226,10 @@ export class Studio {
       return entry.obj;
     };
     const marks: (() => void)[] = [];
+    const thresholds: (() => void)[] = [];
+    const faces = rooms.map((r) => sharedDoors(r, f.context ?? rooms));
+    const shared = new Set(faces.flat().map((entry) => entry.door.id));
+
     for (const r of rooms) {
       const pts = world(r);
       if (!plan) {
@@ -292,10 +299,36 @@ export class Studio {
               }
             });
           }
-          if (!obj.visible && !f.compactPreview)
+          if (!obj.visible && !f.compactPreview && !shared.has(i.id))
             this.floorMark(i, r, false, false, true);
-        } else this.symbol(i, r);
+        } else if (i.kind === "door")
+          thresholds.push(() => this.doorSymbol(i, r, true));
+        else this.symbol(i, r);
         if (active) marks.push(() => this.floorMark(i, r, err, true, false));
+      }
+      for (const { owner, door, face } of faces[rooms.indexOf(r)]) {
+        if (plan) {
+          if (!all) thresholds.push(() => this.doorSymbol(face, r, false));
+          continue;
+        }
+        const facing =
+          -Math.sin(rad(face.angle)) * vx + Math.cos(rad(face.angle)) * vy;
+        // Render the inside finish of the same doorway on the visible wall.
+        // A single-room camera must not move items in a hidden room.
+        if ((top || facing < 0.01) && !(v.elev > 83 && !all)) {
+          if (!all) this.floorMark(face, r, false, false, true);
+          continue;
+        }
+        const reverse = get(
+          "reverse:" + door.id,
+          [door.w, door.d, door.h, door.color].join(","),
+          () => makeModel(face, false),
+        );
+        reverse.userData.item = all ? door : undefined;
+        reverse.userData.room = owner;
+        reverse.position.set(r.x + face.x, face.base, r.y + face.y);
+        reverse.rotation.y = -rad(face.angle);
+        reverse.scale.x = -1;
       }
       if (all && plan) {
         const b = bounds(pts),
@@ -320,6 +353,7 @@ export class Studio {
       }
       if (measures && !all) this.dimensions(pts, vx, vy, plan, all);
     }
+    thresholds.forEach((draw) => draw());
     if (measures && all) this.dimensions(around, vx, vy, plan, false);
     if (!plan && this.gl) {
       for (const [id, { obj }] of this.cache)
@@ -498,7 +532,7 @@ export class Studio {
     const g = this.g;
     g.save();
     outline(g, pts);
-    const color = err ? "#d82020" : active ? "#ec5b26" : "#8f7460";
+    const color = err ? "#d82020" : active ? "#108750" : "#8f7460";
     g.fillStyle = color + (err ? "6e" : active ? "23" : "50");
     g.fill();
     g.strokeStyle = color;
@@ -526,9 +560,39 @@ export class Studio {
         { x, y },
         fmt(i.w) + " × " + fmt(i.d) + " cm",
         0,
-        err ? "#bf1818" : "#b94817",
+        err ? "#bf1818" : "#08643c",
       );
     }
+    g.restore();
+  }
+  doorSymbol(i: Item, r: Room, swing: boolean) {
+    const g = this.g,
+      p = this.project(add(i, r));
+    const w = i.w * this.scale,
+      depth = i.d * this.scale,
+      wall = Math.max(3, Math.min(14, 9 * this.scale));
+    g.save();
+    g.translate(p.x, p.y);
+    g.rotate(rad(i.angle));
+    g.translate(-w / 2, -depth / 2);
+    g.fillStyle = "#fffdfa";
+    g.fillRect(0, -wall / 2 - 1, w, wall + 2 + depth);
+    g.strokeStyle = "#805b3b";
+    g.lineWidth = Math.max(1, Math.min(2.8, 2 * this.scale));
+    g.beginPath();
+    g.moveTo(0, -wall / 2);
+    g.lineTo(0, swing ? depth + w : depth);
+    g.moveTo(w, -wall / 2);
+    g.lineTo(w, depth);
+    g.stroke();
+    g.lineWidth = 1.15;
+    g.beginPath();
+    if (swing) g.arc(0, depth, w, 0, Math.PI / 2);
+    else {
+      g.moveTo(0, depth);
+      g.lineTo(w, depth);
+    }
+    g.stroke();
     g.restore();
   }
   symbol(i: Item, r: Room) {
@@ -696,19 +760,6 @@ export class Studio {
         g.lineTo(w / 2, d / 2);
         g.moveTo(-w / 2, d / 2);
         g.lineTo(w / 2, -d / 2);
-        g.stroke();
-        break;
-      case "door":
-        g.restore();
-        g.save();
-        g.translate(center.x, center.y);
-        g.rotate(rad(i.angle));
-        g.scale(this.scale, this.scale);
-        g.beginPath();
-        g.moveTo(-w / 2, d / 2);
-        g.arc(-w / 2, d / 2, w, Math.PI / 2, 0, true);
-        g.strokeStyle = "#815e46";
-        g.lineWidth = 1.2 / this.scale;
         g.stroke();
         break;
     }

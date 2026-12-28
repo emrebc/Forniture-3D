@@ -26,11 +26,20 @@ test("Ölçü hatalarını engeller, projeyi saklar ve dışa aktarılan dosyay�
 }, info) => {
   await p.goto("/");
   await btn(p, "Projeni oluştur").click();
-  await btn(p, "Oda sayısıyla başla").click();
-  await p.getByRole("combobox", { name: "Oda sayısı" }).selectOption("3");
+  await btn(p, "Dikdörtgen").click();
+
   await enter(p, "Genişlik", "-75");
-  await expect(btn(p, "Projeyi oluştur")).toBeDisabled();
+  await expect(p.getByLabel("Genişlik", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await btn(p, "Projeyi oluştur").click();
+  await expect(p.getByRole("dialog", { name: "Yeni proje" })).toBeVisible();
   await enter(p, "Genişlik", "520,5");
+  for (let i = 0; i < 2; i++) {
+    await btn(p, "Oda ekle").click();
+    await btn(p, "Dikdörtgen").click();
+  }
   await btn(p, "Projeyi oluştur").click();
   const before = await active(p);
   expect(before.rooms).toHaveLength(3);
@@ -88,7 +97,7 @@ test("Yerleştirilen masa 2B planda sürüklenir ve taşma halinde son geçerli 
 }) => {
   await p.goto("/");
   await btn(p, "Projeni oluştur").click();
-  await btn(p, "Oda sayısıyla başla").click();
+  await btn(p, "Dikdörtgen").click();
   await btn(p, "Projeyi oluştur").click();
   await btn(p, "Mobilya").click();
   await p.locator(".product").filter({ hasText: "Orta sehpa" }).click();

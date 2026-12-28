@@ -219,7 +219,7 @@ function roomsOverlap(a: Room, b: Room) {
   });
 }
 
-function polygonsTouch(p: Point[], q: Point[]) {
+export function polygonsTouch(p: Point[], q: Point[]) {
   if (inside(p[0], q) || inside(q[0], p)) return true;
   return p.some((a, k) =>
     q.some((b, j) => touches(a, next(p, k), b, next(q, j))),
@@ -449,7 +449,136 @@ function sizeError(i: Item, r: Room) {
   return null;
 }
 
-export function placementError(i: Item, r: Room): string | null {
+// A connecting door has a single owner and swings into that room. The reverse
+// face is derived for each view, so moving an adjoining room cannot leave a
+// phantom door, and files/history only store one item.
+export function otherSide(door: Item, owner: Room, room: Room): Item | null {
+  if (
+    door.kind !== "door" ||
+    room.id === owner.id ||
+    door.base + door.h > room.height + 1e-6
+  )
+    return null;
+  const a = (door.angle * Math.PI) / 180;
+  const face = {
+    ...door,
+    x: door.x + (owner.x - room.x) + Math.sin(a) * door.d,
+    y: door.y + (owner.y - room.y) - Math.cos(a) * door.d,
+    angle: (door.angle + 180) % 360,
+  };
+  if (!flush(face, room) || !inside(face, room.points)) return null;
+  return face;
+}
+
+export function sharedDoors(room: Room, rooms: Room[]) {
+  const list: { owner: Room; door: Item; face: Item }[] = [];
+  for (const owner of rooms) {
+    if (owner.id === room.id) continue;
+    for (const door of owner.items) {
+      if (door.kind !== "door") continue;
+      const face = otherSide(door, owner, room);
+      if (!face) continue;
+      // Preserve existing plans with manually paired door models.
+      if (
+        room.items.some(
+          (i) =>
+            i.kind === "door" &&
+            Math.hypot(i.x - face.x, i.y - face.y) < (i.w + face.w) * 0.5,
+        )
+      )
+        continue;
+      list.push({ owner, door, face });
+    }
+  }
+  return list;
+}
+
+// Older plans modelled the same doorway separately on each side. Keep
+// untouched contacts during plan edits, never during item placement.
+function retainedContact(
+  previous: Room[] | undefined,
+  owner: Room,
+  door: Item,
+  neighbor: Room,
+  other: Item,
+) {
+  if (!previous) return false;
+  const unchanged = (room: Room, item: Item) => {
+    const old = previous.find((r) => r.id === room.id);
+    const before = old?.items.find((i) => i.id === item.id);
+    if (!old || !before || before.kind !== item.kind) return;
+    if (Math.abs(old.x - room.x) > EPS || Math.abs(old.y - room.y) > EPS)
+      return;
+    const fields = ["x", "y", "w", "d", "h", "angle", "base"] as const;
+    if (fields.every((k) => Math.abs(before[k] - item[k]) < EPS)) return old;
+  };
+  const a = unchanged(owner, door),
+    b = unchanged(neighbor, other);
+  return !!(a && b && (other.kind === "door" || otherSide(door, a, b)));
+}
+
+// Opposing leaves of the same doorway share a back edge. Compare that
+// segment in world space, also catching partially overlapping openings.
+export function doorConflict(
+  i: Item,
+  r: Room,
+  rooms: Room[],
+  previous?: Room[],
+) {
+  if (i.kind === "door") {
+    const [a, b] = footprint(i).map((p) => add(p, r));
+    for (const neighbor of rooms) {
+      if (neighbor.id === r.id) continue;
+      for (const other of neighbor.items) {
+        if (
+          other.kind !== "door" ||
+          other.id === i.id ||
+          !sharesLayer(i, other) ||
+          dot(axis(i), axis(other)) > -0.999999
+        )
+          continue;
+        const [c, d] = footprint(other).map((p) => add(p, neighbor));
+        if (
+          touches(a, b, c, d) &&
+          !retainedContact(previous, r, i, neighbor, other)
+        )
+          return (
+            "Ortak duvarda " +
+            neighbor.name +
+            " odasına ait kapıyla temas ediyor. Başka bir konum seçin."
+          );
+      }
+      const face = otherSide(i, r, neighbor);
+      if (!face) continue;
+      const hit = neighbor.items.find(
+        (other) =>
+          other.id !== i.id &&
+          collides(face, other) &&
+          !retainedContact(previous, r, i, neighbor, other),
+      );
+      if (hit)
+        return (
+          "Kapının diğer yüzü " +
+          neighbor.name +
+          " içindeki " +
+          hit.name +
+          " ile temas ediyor."
+        );
+    }
+  } else {
+    for (const { owner, door, face } of sharedDoors(r, rooms)) {
+      if (collides(i, face) && !retainedContact(previous, owner, door, r, i))
+        return "Ortak duvarda " + owner.name + " kapısıyla temas ediyor.";
+    }
+  }
+  return null;
+}
+export function placementError(
+  i: Item,
+  r: Room,
+  rooms?: Room[],
+  previous?: Room[],
+): string | null {
   const error = sizeError(i, r);
   if (error) return error;
   if (isWall(i.kind) && !flush(i, r))
@@ -459,7 +588,7 @@ export function placementError(i: Item, r: Room): string | null {
     : within(footprint(i), r.points);
   if (!fits) return "Eşya oda sınırını aşıyor.";
   const hit = r.items.find((other) => other.id !== i.id && collides(i, other));
-  if (!hit) return null;
+  if (!hit) return rooms ? doorConflict(i, r, rooms, previous) : null;
   if (i.kind === "beam" && hit.kind === "beam")
     return "Diğer kirişle temas ediyor. Arada boşluk bırakın.";
   if (i.kind === "beam" || hit.kind === "beam") {
@@ -486,7 +615,14 @@ export function placementError(i: Item, r: Room): string | null {
   return hit.name + " ile temas ediyor.";
 }
 
-export function roomError(r: Room, rooms: Room[]): string | null {
+export function roomError(
+  r: Room,
+  rooms: Room[],
+  {
+    checkConnections = true,
+    previous,
+  }: { checkConnections?: boolean; previous?: Room[] } = {},
+): string | null {
   if (!finite(r) || !Number.isFinite(r.height) || r.height <= 0)
     return "Oda konumunu ve yüksekliğini kontrol edin.";
   const polygon = polygonError(r.points);
@@ -495,9 +631,28 @@ export function roomError(r: Room, rooms: Room[]): string | null {
     (other) => other.id !== r.id && roomsOverlap(r, other),
   );
   if (conflict) return `${conflict.name} ile oda sınırları çakışıyor.`;
+  // Keep old imports readable, but do not let relocating a room push
+  // furniture through an adjoining door.
+  const faces = checkConnections ? sharedDoors(r, rooms) : [];
   for (const item of r.items) {
     const error = placementError(item, r);
     if (error) return `${item.name} — ${error}`;
+    if (item.kind === "door" && checkConnections) {
+      const err = doorConflict(item, r, rooms, previous);
+      if (err) return err;
+    }
+    for (const { owner, door, face } of faces) {
+      if (
+        collides(item, face) &&
+        !retainedContact(previous, owner, door, r, item)
+      )
+        return (
+          item.name +
+          " ortak duvarda " +
+          owner.name +
+          " kapısıyla temas ediyor."
+        );
+    }
   }
   return null;
 }
@@ -530,16 +685,17 @@ function positions(min: number, max: number, anchors: number[]) {
   return Array.from(values).filter((x) => x >= min - EPS && x <= max + EPS);
 }
 
-export function findSpot(i: Item, r: Room): Item | null {
+export function findSpot(i: Item, r: Room, rooms?: Room[]): Item | null {
   if (sizeError(i, r) || r.points.length < 3) return null;
-  if (!placementError(i, r)) return i;
-  const others = r.items.filter(
-    (other) => other.id !== i.id && sharesLayer(i, other),
-  );
+  if (!placementError(i, r, rooms)) return i;
+  const others = [
+    ...r.items,
+    ...(rooms ? sharedDoors(r, rooms).map((entry) => entry.face) : []),
+  ].filter((other) => other.id !== i.id && sharesLayer(i, other));
   if (isWall(i.kind)) {
     const candidates = wallCandidates(i, r);
     for (const { candidate } of candidates)
-      if (!placementError(candidate, r)) return candidate;
+      if (!placementError(candidate, r, rooms)) return candidate;
     for (const { wall } of candidates) {
       const anchors = others.flatMap((other) => {
         const offsets = footprint(other).map((p) =>
@@ -552,7 +708,7 @@ export function findSpot(i: Item, r: Room): Item | null {
       });
       for (const s of positions(i.w / 2, wall.len - i.w / 2, anchors)) {
         const candidate = alongWall(i, wall, s);
-        if (!placementError(candidate, r)) return candidate;
+        if (!placementError(candidate, r, rooms)) return candidate;
       }
     }
     return null;
@@ -571,7 +727,7 @@ export function findSpot(i: Item, r: Room): Item | null {
   const cx = (minX + maxX) / 2,
     cy = (minY + maxY) / 2;
   const centered = { ...i, x: cx, y: cy };
-  if (!placementError(centered, r)) return centered;
+  if (!placementError(centered, r, rooms)) return centered;
   const xs = r.points.flatMap((p) => [p.x - box.minX, p.x - box.maxX]);
   const ys = r.points.flatMap((p) => [p.y - box.minY, p.y - box.maxY]);
   const barriers = others.map((other) => ({ other, b: extents(other) }));

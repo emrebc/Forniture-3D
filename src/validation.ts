@@ -180,7 +180,9 @@ export function parseProject(raw: string): Project {
     },
   );
   for (let k = 0; k < rooms.length; k++) {
-    const error = roomError(rooms[k], rooms.slice(0, k));
+    const error = roomError(rooms[k], rooms.slice(0, k), {
+      checkConnections: false,
+    });
     if (error) throw new Error(`${rooms[k].name} — ${error}`);
   }
   return { name, rooms };

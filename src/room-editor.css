@@ -636,11 +636,105 @@
     display: none;
   }
 }
-.re-draw:focus-visible {
-  outline: 2px solid #cb552a;
-  outline-offset: -2px;
+.re-dialog .re-draw,
+.re-dialog .re-draw:focus,
+.re-dialog .re-draw:focus-visible {
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
-
+.re-workspace:has(.re-draw:focus-visible) .re-area svg {
+  color: var(--re-coral);
+}
+.re-blank .re-plan-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+.re-plan-actions button {
+  font-size: 13px;
+  font-weight: 610;
+  padding: 0 13px;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid #d8d9d5;
+}
+.re-plan-actions button.re-add-room {
+  background: #fff3eb;
+  color: #ac3e10;
+  border-color: #ffcbad;
+}
+.re-plan-actions button:hover:not(:disabled) {
+  background: #f6f6f4;
+}
+.re-plan-actions button.re-add-room:hover:not(:disabled) {
+  background: #ffe7d7;
+}
+.re-dialog .re-remove-door {
+  color: #b93121;
+}
+.re-door-target {
+  cursor: pointer;
+}
+.re-dialog .re-draw[data-door="true"] {
+  cursor: crosshair;
+}
+.re-room-select .re-input svg:first-child {
+  left: 10px;
+}
+.re-room-select select {
+  padding-left: 34px;
+}
+.re-draw .re-neighbor-area {
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.re-neighbor-label:hover rect {
+  fill: #fff4e8;
+  stroke: #eb8f60;
+}
+.re-total {
+  font-size: 12px;
+  font-weight: 550;
+  color: #686b66;
+}
+@media (max-width: 700px) {
+  .re-total {
+    display: none;
+  }
+  .re-blank .re-icon {
+    display: none;
+  }
+  .re-blank .re-plan-actions {
+    gap: 6px;
+  }
+  .re-plan-actions button {
+    font-size: 12px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+}
+@media (max-width: 420px) {
+  .re-blank .re-plan-actions {
+    gap: 5px;
+  }
+  .re-plan-actions button {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 382px) {
+  .re-plan-actions button svg {
+    display: none;
+  }
+}
+@media (max-width: 331px) {
+  .re-blank .re-header .re-brand {
+    display: none;
+  }
+  .re-blank .re-plan-actions {
+    margin-left: 0;
+    margin-right: auto;
+  }
+}
 .re-blank.re-dialog {
   height: 100dvh;
   width: 100vw;
@@ -673,20 +767,6 @@
   width: 34px;
   height: 34px;
 }
-.re-blank .re-batch {
-  margin-left: auto;
-  background: #fff;
-  color: #30322f;
-  font-weight: 600;
-  font-size: 13px;
-  border: 1px solid #dbdbd6;
-  border-radius: 10px;
-  min-height: 38px;
-  padding: 0 13px;
-}
-.re-blank .re-batch:hover {
-  background: var(--re-base);
-}
 .re-blank .re-units {
   margin-left: 0;
 }
@@ -711,11 +791,6 @@
     width: 1px;
     height: 1px;
   }
-  .re-blank .re-batch {
-    font-size: 12px;
-    padding: 0 9px;
-    gap: 5px;
-  }
   .re-blank .re-brand img {
     height: 28px;
     width: 28px;
@@ -728,9 +803,6 @@
   }
 }
 @media (max-width: 370px) {
-  .re-blank .re-batch svg {
-    display: none;
-  }
   .re-blank .re-header {
     gap: 5px;
   }
@@ -753,5 +825,53 @@
   .re-blank .re-presets button {
     padding: 6px 2px;
     gap: 4px;
+  }
+}
+
+.re-dialog .re-input :is(input, select):focus-visible {
+  outline: none;
+}
+.re-room-select select {
+  padding-left: 34px;
+  text-overflow: ellipsis;
+}
+@media (max-width: 690px) and (orientation: portrait) {
+  .re-panel:has(.re-room-select) .re-project-name {
+    order: 1;
+  }
+  .re-blank .re-panel .re-room-select {
+    display: grid;
+    align-items: center;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+@media (min-width: 691px) and (max-height: 735px) {
+  .re-blank .re-panel {
+    gap: 11px;
+    padding: 14px 19px;
+  }
+  .re-blank .re-group {
+    padding-top: 9px;
+  }
+  .re-blank .re-group > .re-presets {
+    margin-top: 6px;
+  }
+  .re-blank .re-presets button {
+    padding-block: 6px;
+    gap: 4px;
+  }
+  .re-blank .re-stack {
+    gap: 8px;
+  }
+  .re-blank .re-header {
+    padding-block: 8px;
+  }
+  .re-blank .re-footer {
+    padding-block: 10px;
+  }
+  .re-blank .re-field {
+    gap: 3px;
   }
 }

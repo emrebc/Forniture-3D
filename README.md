@@ -18,11 +18,14 @@ Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL
 ## İlk plan
 
 1. Karşılama sayfasında örnek salonu sürükleyerek döndürün. Klavyeyle yön tuşlarını kullanabilir, çift tıklayarak veya Home tuşuyla başlangıç açısına dönebilirsiniz. Demo tarayıcıya proje kaydetmez.
-2. **Projeni oluştur** boş bir çizim alanı açar. İlk köşeyi işaretleyin veya duvar uzunluğunu girip bir yön seçin. **Odayı kapat** ile planı tamamlayın. Alternatif olarak **Oda sayısıyla başla** ile her odaya ad, genişlik ve derinlik girin. Odalar boş oluşturulur.
-3. **Odalar → Odaları planda taşı** ile odaları birbirine yaklaştırın. Kenarlar hizalanır. Alt tuşu otomatik hizalamayı geçici olarak kapatır. Kesin yerleşim için X ve Y değerlerini düzenleyin.
-4. **Yapı** bölümünden kapı, pencere, kolon ve kiriş ekleyin. Duvara bağlı parçalar en yakın uygun duvara yaslanır. **Mobilya** bölümünde karta tıklayıp en, derinlik ve yüksekliği değiştirin. Dolaplarda kapak sayısını, mutfakta tezgâh rengini de seçebilirsiniz.
-5. **Yerleştir** ile onaylayın. Bilgisayarda kartları sürükleyerek doğrudan yerleştirebilirsiniz. Telefonda **Planda taşı** ile paneli kapatıp konumu ayarlayın. Taşırken kırmızı görünüm temas veya taşma olduğunu belirtir. Geçersiz konum kaydedilmez.
-6. Sol üstteki oda seçiciden **Tüm ev** görünümüne geçin. Boş alanda sürükleyerek döndürün. Pusula tam üstten görünümü, yanındaki oklar 45 derecelik dönüşleri sağlar. Göz simgesi duvarları gizler.
+2. **Projeni oluştur** boş bir çizim alanı açar. Köşelere tıklayın veya uzunluğu yazıp yön seçin. **Odayı kapat** ile çizimi tamamlayın. Dört köşeli bir çizimden doğrudan **Kapı ekle** ya da **Oda ekle** de seçebilirsiniz.
+3. **Kapı ekle** ile duvarda istediğiniz yere dokunun. Kapıyı sürükleyebilir veya A köşesinden olan uzaklığı, genişliği ve yüksekliği santimetreyle girebilirsiniz. **Kapıyı yerleştir** ile onaylayın. Kapıya tekrar dokunarak düzenleyin. Ortak duvardaki kapı diğer odadan da görünür. Diğer odada **Eşyalar → Ortak kapı** kaydından düzenlemeye geçebilirsiniz.
+4. **Oda ekle** ile mevcut planda yeni bir çizime başlayın. İlk köşeyi eski bir köşeye veya duvara yaklaştırınca hizalanır. Alt tuşu bu hizalamayı geçici olarak kapatır. Dikdörtgen ve L oda seçenekleri sağdaki boş alandan başlar. **Odayı iptal et** yalnızca eklemekte olduğunuz odayı kaldırır. Önceki odalara isimlerinden veya oda listesinden dönebilirsiniz.
+5. **Projeyi oluştur** ile yerleşime geçin. **Odalar → Odayı çiz ve düzenle** ile ortak plana dönebilirsiniz. **Odalar → Odaları planda taşı** ile konumları düzenleyin. Kesin yerleşim için X ve Y değerlerini girin.
+6. **Mobilya** bölümünde karta tıklayıp en, derinlik ve yüksekliği değiştirin. Dolaplarda kapak sayısını, mutfakta tezgâh rengini seçebilirsiniz. **Yerleştir** ile onaylayın. Kartları doğrudan sürükleyebilirsiniz. Telefonda **Planda taşı** ile konumu ayarlayın, ardından onay işaretine dokunun. Yeşil çizgiler geçerli yerleşimi, kırmızı çizgiler temas veya taşmayı gösterir. Geçersiz konum kaydedilmez.
+7. Oda seçicisinden **Tüm ev** görünümüne geçin. Boş alanda sürüklemek 3B’de kamerayı döndürür, 2B’de planı kaydırır. Eşyayı taşımak için tekrar eşyanın kendisinden tutun. Pusula tam üstten görünümü açar, yanındaki oklar 45 derecelik dönüş sağlar.
+
+![Aynı planda bitişik oda çizimi ve kapı yerleştirme](docs/plan.png)
 
 ![Ölçülü salon ve mobilya kataloğu](docs/salon.png)
 

@@ -131,7 +131,7 @@ export const sample = (): Project => {
     createItem("lamp", 404, 78, { w: 42, d: 42 }),
     createItem("door", 479, 5),
     createItem("door", 55, 415, { angle: 180, w: 86, name: "Mutfak kapısı" }),
-    createItem("art", 537.5, 224, {
+    createItem("art", 537.5, 282, {
       w: 127,
       h: 86,
       base: 117,
@@ -163,7 +163,6 @@ export const sample = (): Project => {
   ];
   const kitchen = blankRoom("Mutfak", 365, 320, 0, 420);
   kitchen.items = [
-    createItem("door", 55, 5, { w: 86 }),
     createItem("kitchen", 191, 32, { w: 164 }),
     createItem("fridge", 320, 38),
     createItem("dining", 184, 193, { w: 192, d: 140 }),

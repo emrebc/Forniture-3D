@@ -1043,8 +1043,7 @@ aside {
   margin-top: 12px;
   gap: 12px;
 }
-.how,
-.new-rooms {
+.how {
   min-height: 0;
   overflow-y: auto;
 }
@@ -1059,18 +1058,6 @@ aside {
   color: var(--ink);
   font-size: 14px;
   margin-bottom: 4px;
-}
-.fields.newtitle {
-  grid-template-columns: 1fr 120px;
-  margin: 5px 0 8px;
-}
-.fields.newrow {
-  grid-template-columns: 1.3fr 1fr 1fr;
-}
-.new-rooms {
-  max-height: 40dvh;
-  padding: 0 3px 12px;
-  margin: 0 -3px;
 }
 .mobileonly {
   display: none;
@@ -1398,15 +1385,6 @@ aside {
   .projects {
     left: -32px;
   }
-  .new-rooms {
-    max-height: 35dvh;
-  }
-  .newrow .inputrow {
-    font-size: 11px;
-  }
-  .fields.newtitle {
-    grid-template-columns: 1fr 95px;
-  }
   .modalbody {
     padding: 14px 16px 20px;
   }
@@ -1476,9 +1454,6 @@ aside {
   .modal .plain {
     font-size: 12px;
     padding: 0 7px;
-  }
-  .fields.newrow {
-    grid-template-columns: 1.1fr 1fr 1fr;
   }
 }
 @media (max-width: 379px) {
@@ -1563,10 +1538,6 @@ aside {
     overflow: auto;
     display: block;
   }
-  .new-rooms {
-    overflow: visible;
-    max-height: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -1577,11 +1548,6 @@ aside {
 .field .plain {
   flex: none;
   height: 39px;
-}
-.new-rooms {
-  scrollbar-width: thin;
-  scrollbar-gutter: stable;
-  scrollbar-color: #bfbfbb #f8f8f7;
 }
 @media (min-width: 821px) and (max-height: 780px) {
   .details .subtitle {
@@ -1723,9 +1689,5 @@ aside[hidden],
   .modal .modalbody {
     display: block;
     overflow: auto;
-  }
-  .modalbody .new-rooms {
-    max-height: none;
-    overflow: visible;
   }
 }

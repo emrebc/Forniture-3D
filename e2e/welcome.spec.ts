@@ -71,7 +71,7 @@ test("Salonda kiriş ve iki yöndeki duvar detayı alan, çakışma ve geçmişl
   await p.goto("/");
   const click = async (name: string) => button(p, name).click();
   await click("Projeni oluştur");
-  await click("Oda sayısıyla başla");
+  await click("Dikdörtgen");
   await click("Projeyi oluştur");
   const panel = p.getByRole("dialog", { name: "Kiriş ve duvar detayı" });
   const fill = async (name: string, value: string) =>

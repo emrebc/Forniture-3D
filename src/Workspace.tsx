@@ -75,6 +75,7 @@ const limit = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(v, hi));
 const diff = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const length = (p: Point) => Math.hypot(p.x, p.y);
+const dragThreshold = 4;
 export function sized(kind: Kind, r: Room) {
   const item = createItem(kind);
   if (kind === "column") item.h = r.height;
@@ -124,11 +125,12 @@ export function Workspace({
   const [preview, previewAt] = useState<Target>(),
     [moving, moveTo] = useState<Room>();
   const [dragKind, setKind] = useState<Item>();
+  const [draftDropped, setDraftDropped] = useState(false);
   const active = preview || draft;
   const msg = moving
     ? roomError(moving, rooms)
     : active
-      ? placementError(active.i, active.r)
+      ? placementError(active.i, active.r, rooms)
       : null;
   const visible = (all ? rooms : [room]).map((r) =>
     moving && moving.id === r.id
@@ -144,6 +146,15 @@ export function Workspace({
           },
   );
   const focus = all ? "all" : room.id;
+  function endGesture() {
+    drag.current = null;
+    const el = over.current;
+    for (const id of touches.current.keys())
+      if (el?.hasPointerCapture(id)) el.releasePointerCapture(id);
+    touches.current.clear();
+    previewAt(undefined);
+    moveTo(undefined);
+  }
   useLayoutEffect(() => {
     const scene = new Studio(base.current!, over.current!);
     studio.current = scene;
@@ -191,11 +202,14 @@ export function Workspace({
       if (e.key === "Escape") {
         expand(false);
         setRuler([]);
-        previewAt(undefined);
-        moveTo(undefined);
-        drag.current = null;
+        endGesture();
       }
     };
+    const blur = () => {
+      space.current = false;
+      endGesture();
+    };
+    window.addEventListener("blur", blur);
     document.addEventListener("keydown", key);
     document.addEventListener("keyup", key);
     return () => {
@@ -203,16 +217,13 @@ export function Workspace({
       scene.dispose();
       el.removeEventListener("touchstart", cancelSyntheticClick);
       el.removeEventListener("wheel", wheel);
+      window.removeEventListener("blur", blur);
       document.removeEventListener("keydown", key);
       document.removeEventListener("keyup", key);
     };
   }, []);
   useLayoutEffect(() => {
     view(all && !plan ? { ...home, elev: 59, az: 27 } : home);
-    setRuler([]);
-    previewAt(undefined);
-    moveTo(undefined);
-    drag.current = null;
   }, [focus, plan]);
   // After adding a detail, face the edited wall on the next 3D view.
   useLayoutEffect(() => {
@@ -221,9 +232,13 @@ export function Workspace({
       toggle(true);
     }
   }, [wallView, plan, focus]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    endGesture();
     setRuler([]);
-  }, [tool]);
+  }, [focus, plan, tool]);
+  useEffect(() => {
+    setDraftDropped(false);
+  }, [draft?.i.id]);
   useLayoutEffect(() => {
     const scene = studio.current!;
     scene.resize();
@@ -232,6 +247,7 @@ export function Workspace({
       scene.draw({
         ...saved,
         rooms: all ? rooms : [room],
+        context: rooms,
         selected: undefined,
         bad: undefined,
         fixed: undefined,
@@ -244,6 +260,7 @@ export function Workspace({
       view: v,
       fixed: moving ? rooms : undefined,
       rooms: visible,
+      context: all ? visible : rooms,
       plan: plan || !support,
       all,
       selected: active?.i.id ?? sel,
@@ -279,10 +296,14 @@ export function Workspace({
     );
     return { r, i: item };
   }
+  function draggedItem(i: Item, r: Room, slide: Point) {
+    return at(i, { x: r.x + i.x + slide.x, y: r.y + i.y + slide.y }, r);
+  }
   function down(e: PointerEvent<HTMLCanvasElement>) {
     const s = studio.current!,
       pt = local(e),
       ground = s.floor(pt);
+    if (touches.current.has(e.pointerId)) endGesture();
     e.currentTarget.setPointerCapture(e.pointerId);
     touches.current.set(e.pointerId, pt);
     if (touches.current.size >= 2) {
@@ -326,6 +347,13 @@ export function Workspace({
       s = studio.current!,
       pt = local(e);
     if (!d || !touches.current.has(e.pointerId)) return;
+    if (
+      e.pointerType !== "touch" &&
+      (!e.buttons || (d.mode === "item" && !(e.buttons & 1)))
+    ) {
+      endGesture();
+      return;
+    }
     touches.current.set(e.pointerId, pt);
     if (d.pinch) {
       const [a, b] = touches.current.values();
@@ -337,7 +365,7 @@ export function Workspace({
       return;
     }
     const delta = diff(pt, d.start);
-    if (!d.moved && length(delta) < 4) return;
+    if (!d.moved && length(delta) < dragThreshold) return;
     d.moved = true;
     const slide = diff(s.floor(pt), d.origin);
     if (d.mode === "pan" || (d.mode === "wait" && plan))
@@ -349,13 +377,7 @@ export function Workspace({
         elev: limit(d.v.elev + delta.y * 0.35, 9, 90),
       });
     else if (d.mode === "item" && d.i && d.r) {
-      previewAt(
-        at(
-          d.i,
-          { x: d.r.x + d.i.x + slide.x, y: d.r.y + d.i.y + slide.y },
-          d.r,
-        ),
-      );
+      previewAt(draggedItem(d.i, d.r, slide));
     } else if (d.mode === "rooms" && d.r) {
       const original = d.r,
         shape = bounds(original.points);
@@ -376,42 +398,47 @@ export function Workspace({
     }
   }
   function up(e: PointerEvent<HTMLCanvasElement>) {
+    if (!touches.current.has(e.pointerId)) return;
     const d = drag.current,
       s = studio.current!;
-    touches.current.delete(e.pointerId);
-    drag.current = null;
-    if (!d) return;
-    if (e.type === "pointerup" && !d.pinch) {
-      if (preview) {
-        if (msg) fail(msg);
-        else move(preview.r, preview.i);
-      } else if (moving) {
+    endGesture();
+    if (!d || d.pinch || e.type !== "pointerup" || e.button !== 0) return;
+    const pt = local(e);
+    if (d.moved || length(diff(pt, d.start)) >= dragThreshold) {
+      if (d.mode === "item" && d.i && d.r) {
+        // Release can precede React rendering the final pointermove.
+        const target = draggedItem(d.i, d.r, diff(s.floor(pt), d.origin));
+        const err = placementError(target.i, target.r, rooms);
+        if (err) fail(err);
+        else {
+          if (draft && !invalid) setDraftDropped(true);
+          move(target.r, target.i);
+        }
+      } else if (d.mode === "rooms" && moving) {
         if (msg) fail(msg);
         else moveRoom(moving);
-      } else if (!d.moved && e.button === 0 && tool === "select") {
-        if (draft && d.i?.id === draft.i.id) reopen();
-        else if (
-          all &&
-          e.pointerType === "touch" &&
-          !draft &&
-          d.r &&
-          tapped.current.id === d.r.id &&
-          performance.now() - tapped.current.time < 440
-        ) {
-          onOpen(d.r);
-          tapped.current = { id: "", time: 0 };
-        } else if (draft && d.i?.id !== draft.i.id) {
-          const a = at(draft.i, s.floor(local(e)), draft.r);
-          move(a.r, a.i);
-        } else if (!draft) {
-          if (all && d.r && e.pointerType === "touch")
-            tapped.current = { id: d.r.id, time: performance.now() };
-          pick(d.r, all && plan && e.pointerType === "touch" ? undefined : d.i);
-        }
-      } else if (!d.moved && tool === "rooms" && d.r) pick(d.r);
-    }
-    previewAt(undefined);
-    moveTo(undefined);
+      }
+    } else if (d.mode === "item" || d.mode === "wait") {
+      if (draft && d.i?.id === draft.i.id) reopen();
+      else if (
+        all &&
+        e.pointerType === "touch" &&
+        !draft &&
+        d.r &&
+        tapped.current.id === d.r.id &&
+        performance.now() - tapped.current.time < 440
+      ) {
+        onOpen(d.r);
+        tapped.current = { id: "", time: 0 };
+      } else if (draft && !draftDropped) {
+        const a = at(draft.i, s.floor(pt), draft.r);
+        move(a.r, a.i);
+      } else if (!draft) {
+        if (all && d.r && e.pointerType === "touch")
+          tapped.current = { id: d.r.id, time: performance.now() };
+        pick(d.r, all && plan && e.pointerType === "touch" ? undefined : d.i);
+      }
+    } else if (d.mode === "rooms" && d.r) pick(d.r);
   }
   function native(e: DragEvent, drop = false) {
     if (!e.dataTransfer.types.includes("application/forma")) return;
@@ -426,7 +453,7 @@ export function Workspace({
     if (!dragKind) setKind(item);
     const target = at(item, ground);
     if (drop) {
-      const err = placementError(target.i, target.r);
+      const err = placementError(target.i, target.r, rooms);
       if (err) fail(err);
       else move(target.r, target.i, true);
       previewAt(undefined);
@@ -447,7 +474,9 @@ export function Workspace({
           : tool === "pan"
             ? "Görünümü kaydırmak için sürükleyin"
             : draft
-              ? "Taşıyın veya zeminde bir yer seçin"
+              ? draftDropped
+                ? "Eşyayı sürükleyin veya konumu onaylayın"
+                : "Taşıyın veya zeminde bir yer seçin"
               : "";
   const rot = (deg: number) =>
     view({
@@ -466,6 +495,7 @@ export function Workspace({
         onPointerMove={motion}
         onPointerUp={up}
         onPointerCancel={up}
+        onLostPointerCapture={up}
         onContextMenu={(e) => e.preventDefault()}
         onDragOver={(e) => native(e)}
         onDrop={(e) => native(e, true)}
