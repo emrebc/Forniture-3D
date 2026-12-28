@@ -239,14 +239,9 @@ export function modelParts(i: Item): Part[] {
       add("trim", "Metal detaylar", "#898e8f");
       add("monitor", "Monitör", graphite);
       add("screen", "Ekran", "#374751");
-      add("mat", "Masa pedi", "#485753");
       add("keyboard", "Klavye", graphite);
-      add("keys", "Tuşlar", "#edeae3");
-      add("accent", "Vurgu tuşu", "#b76339");
-      add("mouse", "Fare", stone);
-      add("holder", "Kalemlik", graphite);
-      add("pens", "Kalemler", brass);
-      books();
+      add("keys", "Tuşlar", "#696d70");
+      add("mouse", "Fare", steel);
       break;
     case "vanity":
       legs(brass);

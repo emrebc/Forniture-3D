@@ -1,3 +1,4 @@
+import { hasCounter } from "./catalog";
 import type { Item, Kind, Part } from "./types";
 import { isDining, diningParts } from "./dining";
 import { modelParts } from "./modelParts";
@@ -44,8 +45,6 @@ const specificFinishes: Partial<Record<Kind, string[]>> = {
   bed: ["head"],
   recliner: ["head", "foot"],
   vanity: ["frame"],
-  sinkUnit: ["sink", "tap"],
-  hobUnit: ["hob"],
   fridge: ["freezer"],
   door: ["frame", "panel"],
   curtain: ["right", "rail"],
@@ -58,6 +57,7 @@ const specificFinishes: Partial<Record<Kind, string[]>> = {
 };
 
 export function partsFor(i: Item): Part[] {
+  if (hasCounter(i.kind)) return [];
   const specific = specificFinishes[i.kind];
   return renderParts(i).filter(
     ({ key }) =>
@@ -85,5 +85,28 @@ const primaryLabels: Partial<Record<Kind, string>> = {
 };
 
 export function primaryLabel(kind: Kind): string {
+  if (hasCounter(kind)) return "Dolaplar";
   return isDining(kind) ? "Masa tablası" : (primaryLabels[kind] ?? "Ana renk");
+}
+
+export function editableFinishes(i: Item): Part[] {
+  const main = { key: "main", label: primaryLabel(i.kind), color: i.color };
+  if (hasCounter(i.kind)) {
+    return [
+      { key: "counter", label: "Tezgâh üstü", color: i.counter },
+      { ...main, color: i.parts?.doors ?? i.color },
+    ];
+  }
+  return [main, ...partsFor(i)];
+}
+
+// Keep legacy customizations intact until the cabinet finish itself is edited.
+// Fronts and plinths then inherit the new body color in one undoable change.
+export function primaryFinishChange(i: Item, color: string): Partial<Item> {
+  if (!hasCounter(i.kind) || (!i.parts?.doors && !i.parts?.base))
+    return { color };
+  const parts = { ...i.parts };
+  delete parts.doors;
+  delete parts.base;
+  return { color, parts };
 }

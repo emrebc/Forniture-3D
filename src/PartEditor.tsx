@@ -2,9 +2,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Pipette } from "lucide-react";
 import { catalog, hasCounter } from "./catalog";
 import { isDining } from "./dining";
-import { partsFor, primaryLabel } from "./parts";
+import { editableFinishes, primaryFinishChange } from "./parts";
 import { Icon } from "./common";
-import type { Item, Part } from "./types";
+import type { Item } from "./types";
 
 const palette = [
   ["Kırık beyaz", "#f4eee3"],
@@ -112,18 +112,8 @@ export function PartEditor({
   change: (p: Partial<Item>) => void;
 }) {
   const dining = isDining(i.kind);
-  const [selected, select] = useState("main");
-  const parts: Part[] = [
-    {
-      key: "main",
-      label: primaryLabel(i.kind),
-      color: i.color,
-    },
-    ...(hasCounter(i.kind)
-      ? [{ key: "counter", label: "Tezgâh", color: i.counter }]
-      : []),
-    ...partsFor(i),
-  ];
+  const [selected, select] = useState(hasCounter(i.kind) ? "counter" : "main");
+  const parts = editableFinishes(i);
   const index = Math.max(
     0,
     parts.findIndex((p) => p.key === selected),
@@ -132,17 +122,28 @@ export function PartEditor({
   const top = dining && key === "main",
     leg = dining && key === "legs";
   function applyColor(value: string) {
-    if (value === color) return;
-    if (key === "main") change({ color: value });
+    if (
+      value === color &&
+      !(
+        key === "main" &&
+        hasCounter(i.kind) &&
+        (i.parts?.doors || i.parts?.base)
+      )
+    )
+      return;
+    if (key === "main") change(primaryFinishChange(i, value));
     else if (key === "counter") change({ counter: value });
     else change({ parts: { ...i.parts, [key]: value } });
   }
   function reset() {
     if (key === "main") {
       const match = top && tops.find(([m]) => m === i.topMaterial);
-      change({
-        color: match ? match[2] : catalog.find((e) => e.kind === i.kind)!.color,
-      });
+      change(
+        primaryFinishChange(
+          i,
+          match ? match[2] : catalog.find((e) => e.kind === i.kind)!.color,
+        ),
+      );
     } else if (key === "counter") change({ counter: "#f4eee3" });
     else {
       const overrides = { ...i.parts };
@@ -152,7 +153,24 @@ export function PartEditor({
   }
   return (
     <div className="part-editor">
-      {parts.length > 1 && (
+      {parts.length === 2 && (
+        <div
+          className="material-list finish-pair"
+          role="group"
+          aria-label="Parça seç"
+        >
+          {parts.map((part) => (
+            <button
+              key={part.key}
+              aria-pressed={key === part.key}
+              onClick={() => select(part.key)}
+            >
+              <i style={{ backgroundColor: part.color }} /> {part.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {parts.length > 2 && (
         <>
           <div className="row part-title">
             <h3>Parça</h3>

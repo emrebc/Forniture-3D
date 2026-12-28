@@ -1,7 +1,6 @@
 import type { Item } from "../types";
 import { modelColors } from "../modelParts";
 import { Builder, tint } from "./builder";
-import { bookStack } from "./decor";
 const tau = 2 * Math.PI;
 
 export function officeChair(b: Builder, item: Item) {
@@ -63,29 +62,21 @@ export function workstation(b: Builder, item: Item) {
   b.box([0, 105, -17], [70, 40, 4], p.monitor, 1.4);
   b.box([0, 105.5, -14.96], [68, 37, 0.4], p.screen, 0.18, "glass");
   b.box([0, 86, -14.88], [3, 0.45, 0.22], p.trim);
-  b.box([5, 76.23, 13], [76, 0.46, 32], p.mat, 0.2, "weave");
-  b.box([0, 77.4, 13], [41, 1.9, 14], p.keyboard, 0.8);
-  for (let i = 0; i < 5; i++) {
-    for (let j = 0; j < 15; j++) {
-      const space = i === 4 && j === 7;
-      if (i === 4 && j > 4 && j < 10 && !space) continue;
+  // Keep both sides of the desk clear. The compact keyboard and mouse
+  // rest directly on the 76 cm surface.
+  b.box([0, 76.8, 12], [38, 1.6, 13], p.keyboard, 0.74);
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 14; col++) {
+      if (row === 4 && col > 3 && col < 10 && col !== 6) continue;
+      const space = row === 4 && col === 6;
       b.box(
-        [(j - 7) * 2.6, 78.6, 8 + i * 2.5],
-        [space ? 12.6 : 2.28, 0.74, 2.1],
-        i === 0 && j === 0 ? p.accent : i === 4 ? tint(p.keys, 0.5) : p.keys,
+        [space ? 0 : (col - 6.5) * 2.54, 77.82, 7.4 + row * 2.3],
+        [space ? 14.9 : 2.2, 0.48, 1.98],
+        p.keys,
       );
     }
   }
-  b.oval([31, 77.7, 15], [3.6, 2.3, 5.5], p.mouse);
-  bookStack(b, [-53, 76, -8], p);
-  b.tube([55, 76, -13], [55, 88, -13], 4.6, p.holder, "matte", 4.6, 24);
-  for (let i = 0; i < 5; i++)
-    b.tube(
-      [55, 84, -13],
-      [49 + i * 3, 97 - (i % 3) * 2, -12 - (i % 2) * 4],
-      0.46,
-      i % 2 ? p.pens : tint(p.pens, 1.35),
-    );
+  b.oval([26.5, 78.05, 12], [3.5, 2.1, 5.3], p.mouse);
 }
 
 export function vanity(b: Builder, item: Item) {

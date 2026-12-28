@@ -3,7 +3,12 @@ import { it, expect } from "vitest";
 import { Mesh } from "three";
 import { blankRoom, catalog, createItem, hasCounter } from "../src/catalog";
 import { makeModel } from "../src/models";
-import { partsFor, renderParts } from "../src/parts";
+import {
+  editableFinishes,
+  primaryFinishChange,
+  partsFor,
+  renderParts,
+} from "../src/parts";
 import { diningKinds } from "../src/dining";
 import { parseProject } from "../src/validation";
 import { furniture } from "../src/planSymbols";
@@ -133,7 +138,7 @@ it("omits props and hardware details while retaining upholstery, furniture and f
   expect(keys("shelf")).toEqual(["shelf"]);
   expect(keys("vanity")).toEqual(["legs", "drawers", "handles", "frame"]);
   expect(keys("tv")).toEqual(["doors", "slats", "shelf", "legs"]);
-  expect(keys("sinkUnit")).toEqual(["doors", "handles", "base", "sink", "tap"]);
+  expect(keys("sinkUnit")).toEqual([]);
   expect(keys("chester")).toEqual([
     "seat",
     "back",
@@ -166,4 +171,50 @@ it("preserves hidden place settings through editing, export and rendering", () =
     Object.fromEntries(renderParts(next).map((p) => [p.key, p.color])),
   ).toMatchObject({ ...old, legs: "#b69a55" });
   expect(partsFor(next).map((p) => p.key)).not.toContain("plate");
+});
+
+it.each(catalog.filter((entry) => hasCounter(entry.kind)))(
+  "$name exposes only a countertop and a combined cabinet finish",
+  ({ kind }) => {
+    const i = createItem(kind, 0, 0, {
+      parts: {
+        handles: "#aa00cc",
+        base: "#777777",
+        ...(kind === "island" ? {} : { doors: "#ab3800" }),
+      },
+    });
+    const options = editableFinishes(i);
+    expect(options.map((o) => o.label)).toEqual(["Tezgâh üstü", "Dolaplar"]);
+    expect(options[1].color).toBe(i.parts?.doors ?? i.color);
+    const top = { ...i, counter: "#f1abab" };
+    expect(top.parts).toEqual(i.parts);
+    const changed = { ...top, ...primaryFinishChange(top, "#abc123") };
+    expect(changed.counter).toBe(top.counter);
+    expect(changed.parts).toEqual({ handles: "#aa00cc" });
+    expect(changed.color).toBe("#abc123");
+    if (kind !== "island")
+      expect(modelParts(changed).find((p) => p.key === "doors")?.color).toBe(
+        "#abc123",
+      );
+    expect(i.parts?.base).toBe("#777777");
+  },
+);
+it("keeps the desk sides clear and offers only tabletop and leg finishes", () => {
+  const desk = createItem("workstation");
+  expect(editableFinishes(desk).map((p) => p.label)).toEqual([
+    "Masa tablası",
+    "Ayaklar",
+  ]);
+  const model = makeModel(desk);
+  let overhang = 0;
+  model.traverse((part) => {
+    if (!(part instanceof Mesh)) return;
+    const pos = part.geometry.attributes.position;
+    for (let k = 0; k < pos.count; k++) {
+      if (pos.getY(k) > 76.01)
+        overhang = Math.max(overhang, Math.abs(pos.getX(k)));
+    }
+  });
+  expect(overhang).toBeCloseTo(35, 1);
+  remove(model);
 });

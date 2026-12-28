@@ -161,3 +161,41 @@ test("a round rug uses one radius, rejects oversize, restores its diameter and r
   await btn(p, "Geri al (⌘Z)").click();
   expect((await data(p)).rooms[0].items[0]).toEqual(i);
 });
+
+test("countertop and cabinet buttons recolor the two surfaces independently and preserve the door count", async ({
+  page: p,
+}) => {
+  await blank(p);
+  await p.getByLabel("Mobilya ara").fill("evyeli");
+  await p.locator(".product").first().click();
+  await btn(p, "Renk ve doku").click();
+  const pair = p.getByRole("group", { name: "Parça seç" });
+  await expect(pair.getByRole("button")).toHaveText([
+    "Tezgâh üstü",
+    "Dolaplar",
+  ]);
+  await expect(btn(p, "Tezgâh üstü")).toHaveAttribute("aria-pressed", "true");
+  const hex = p.getByLabel("HEX renk kodu");
+  await hex.fill("#e2cdaf");
+  await hex.press("Enter");
+  await btn(p, "Dolaplar").click();
+  await hex.fill("#669977");
+  await hex.press("Enter");
+  await btn(p, "Yerleştir").click();
+  const [sink] = (await data(p)).rooms[0].items;
+  expect(sink).toMatchObject({
+    kind: "sinkUnit",
+    counter: "#e2cdaf",
+    color: "#669977",
+    doors: 2,
+  });
+  await btn(p, "Tezgâh üstü").click();
+  await expect(hex).toHaveValue("#e2cdaf");
+  await btn(p, "Rengi sıfırla").click();
+  expect((await data(p)).rooms[0].items[0]).toMatchObject({
+    counter: "#f4eee3",
+    color: "#669977",
+  });
+  await btn(p, "Geri al (⌘Z)").click();
+  expect((await data(p)).rooms[0].items[0]).toEqual(sink);
+});

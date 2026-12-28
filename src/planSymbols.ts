@@ -575,13 +575,11 @@ export function furniture(g: Canvas, i: Item, s: number) {
       if (i.kind === "workstation") {
         rect(0.426, 0.108, 0.148, 0.25, p.trim, 0.09);
         rect(0.27, 0.173, 0.46, 0.104, p.monitor, 0.23);
-        rect(0.28, 0.45, 0.51, 0.454, p.mat, 0.06);
-        rect(0.346, 0.605, 0.31, 0.241, p.keys, 0.135, p.keyboard);
-        if (w * s > 62) {
-          for (const y of [0.668, 0.728, 0.788])
-            seg(0.369, y, 0.632, y, p.keyboard);
+        rect(0.373, 0.579, 0.254, 0.186, p.keyboard, 0.12);
+        if (w * s > 88) {
+          for (const y of [0.62, 0.67, 0.72]) seg(0.388, y, 0.612, y, p.keys);
         }
-        oval(0.734, 0.72, 0.029, 0.086, p.mouse);
+        oval(0.677, 0.671, 0.023, 0.076, p.mouse);
       } else if (i.kind === "vanity") {
         rect(0.2, 0.05, 0.6, 0.146, p.frame, 0.34);
         rect(0.23, 0.089, 0.54, 0.131, p.glass, 0.32);

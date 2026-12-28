@@ -367,3 +367,20 @@ button.family-tile:hover:not(:disabled) {
   color: #5e6063;
   margin-top: 2px;
 }
+
+.finish-pair {
+  margin-top: 14px;
+}
+.finish-pair button {
+  min-height: 40px;
+  padding-inline: 8px;
+  line-height: 1.2;
+  text-align: left;
+}
+.finish-pair i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0002;
+}
