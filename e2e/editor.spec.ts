@@ -1,0 +1,159 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Project } from "../src/types";
+
+const active = (p: Page) =>
+  p.evaluate((): Project =>
+    JSON.parse(
+      localStorage.getItem(
+        "forma.project." + localStorage.getItem("forma.active"),
+      )!,
+    ),
+  );
+const btn = (p: Page, name: string) =>
+  p.getByRole("button", { name, exact: true });
+const enter = async (p: Page, label: string, value: string) => {
+  const input = p.getByLabel(label, { exact: true }).first();
+  await input.fill(value);
+  await input.press("Enter");
+};
+test("Ölçü hatalarını engeller, projeyi saklar ve dışa aktarılan dosyayı geri açar", async ({
+  page: p,
+}, info) => {
+  await p.goto("/");
+  await btn(p, "Yeni proje").click();
+  await p.getByLabel("Oda sayısı").selectOption("3");
+  await enter(p, "Genişlik", "-75");
+  await expect(btn(p, "Projeyi oluştur")).toBeDisabled();
+  await enter(p, "Genişlik", "520,5");
+  await btn(p, "Projeyi oluştur").click();
+  const before = await active(p);
+  expect(before.rooms).toHaveLength(3);
+  expect(before.rooms[0].points[1].x).toBe(520.5);
+  await btn(p, "Mobilya").click();
+  await p.getByLabel("Mobilya ara").fill("mutfak");
+  await p.locator(".product").first().click();
+  await enter(p, "Kapak sayısı", "3,5");
+  await expect(btn(p, "Yerleştir")).toBeDisabled();
+  await enter(p, "Kapak sayısı", "7");
+  await enter(p, "Genişlik", "210");
+  await btn(p, "Yerleştir").dblclick();
+  await expect
+    .poll(async () => (await active(p)).rooms[0].items.length)
+    .toBe(1);
+  const after = await active(p);
+  expect(after.rooms[0].items[0]).toMatchObject({ doors: 7, w: 210 });
+  await btn(p, "Geri al (⌘Z)").click();
+  expect(await active(p)).toEqual(before);
+  await btn(p, "Yinele (⇧⌘Z)").click();
+  expect(await active(p)).toEqual(after);
+  await btn(p, "Dışa aktar").click();
+  const download = p.waitForEvent("download");
+  await btn(p, "Proje dosyası (.json)").click();
+  const file = info.outputPath("test.json");
+  await (await download).saveAs(file);
+  await btn(p, "Geri al (⌘Z)").click();
+  await p.locator("input[type=file]").setInputFiles(file);
+  await expect.poll(() => active(p)).toEqual(after);
+  await p.reload();
+  await p.waitForSelector("canvas");
+  expect(await active(p)).toEqual(after);
+});
+test("Katıya temas eden veya sınırı aşan kanepe kaydedilmez", async ({
+  page: p,
+}) => {
+  await p.goto("/");
+  await p.waitForSelector("canvas");
+  const before = await active(p);
+  await btn(p, "Eşyalar").click();
+  await p.locator(".room-row").filter({ hasText: "Üçlü kanepe" }).click();
+  await enter(p, "Merkez Y", "165");
+  await expect(btn(p, "Uygula")).toBeDisabled();
+  await expect(p.locator(".error")).toContainText("temas");
+  expect(await active(p)).toEqual(before);
+  await enter(p, "Merkez X", "-10");
+  await expect(p.locator(".error")).toContainText("sınır");
+  await btn(p, "Vazgeç").click();
+  expect(await active(p)).toEqual(before);
+});
+test("Yerleştirilen masa 2B planda sürüklenir ve taşma halinde son geçerli konumuna döner", async ({
+  page: p,
+}) => {
+  await p.goto("/");
+  await btn(p, "Yeni proje").click();
+  await btn(p, "Projeyi oluştur").click();
+  await btn(p, "Mobilya").click();
+  await p.locator(".product").filter({ hasText: "Orta sehpa" }).click();
+  await btn(p, "Yerleştir").click();
+  const c = (await p.getByTestId("scene").boundingBox())!;
+  const x = c.x + c.width / 2,
+    y = c.y + c.height / 2;
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  await p.mouse.move(x + 60, y + 30, { steps: 6 });
+  await p.mouse.up();
+  const moved = await active(p);
+  expect(moved.rooms[0].items[0].x).toBeGreaterThan(250);
+  await p.mouse.down();
+  await p.mouse.move(c.x + 2, y, { steps: 10 });
+  await expect(p.locator(".notice.warning")).toBeVisible();
+  await p.mouse.up();
+  expect(await active(p)).toEqual(moved);
+  await p.locator(".modes button").last().click();
+  await btn(p, "Sağa döndür").click();
+  await btn(p, "Tam üstten bak").click();
+  expect(await active(p)).toEqual(moved);
+});
+test.describe("Dokunmatik ekran", () => {
+  test.use({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+  });
+  test("Özellikler açılırken ikinci bir dokunma oluşmaz ve taslak panel dışında korunur", async ({
+    page: p,
+  }) => {
+    await p.goto("/");
+    await p.waitForSelector("canvas");
+    const prev = await active(p);
+    await p.touchscreen.tap(219, 403);
+    await expect(p.locator(".details")).toBeVisible();
+    await expect(p.locator("input:focus")).toHaveCount(0);
+    await p.touchscreen.tap(379, 300);
+    expect(await active(p)).toEqual(prev);
+    await btn(p, "Mobilya").tap();
+    if (await p.locator(".details").isVisible()) await btn(p, "Geri").tap();
+    if (!(await p.locator(".products").isVisible()))
+      await btn(p, "Mobilya").tap();
+    await p.locator(".product").filter({ hasText: "Berjer" }).tap();
+    const x = await p.getByLabel("Merkez X").inputValue();
+    await p.touchscreen.tap(379, 300);
+    await btn(p, "Ölçüleri düzenle").tap();
+    await expect(p.getByLabel("Merkez X")).toHaveValue(x);
+  });
+});
+
+test("Dolu bir odaya çift dokunulduğunda odanın içine girilir", async ({
+  browser,
+}) => {
+  const p = await browser.newPage({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    await p.goto("http://localhost:5182/");
+    await btn(p, "Oda seç").tap();
+    await btn(p, "Tüm ev").tap();
+    await p.locator(".modes button").first().tap();
+    await expect(p.locator(".modes button").first()).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await p.touchscreen.tap(276, 360);
+    await expect(p.locator(".details")).toHaveCount(0);
+    await p.touchscreen.tap(276, 360);
+    await expect(btn(p, "Oda seç")).toContainText("Yatak odası");
+  } finally {
+    await p.close();
+  }
+});

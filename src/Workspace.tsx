@@ -1,0 +1,631 @@
+import { useRef, useLayoutEffect, useState, useEffect } from "react";
+import type { PointerEvent, DragEvent, ReactNode } from "react";
+import {
+  MousePointer2,
+  Pencil,
+  Hand,
+  Rotate3D,
+  Ruler,
+  Scan,
+  Minus,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Maximize,
+  Minimize,
+  Eye,
+  EyeOff,
+  TriangleAlert,
+  Box,
+  Move,
+  Check,
+  X,
+} from "lucide-react";
+import type { Room, Item, Point, Kind } from "./types";
+import { Studio, home } from "./studio";
+import {
+  inside,
+  placementError,
+  snapToWall,
+  roomError,
+  bounds,
+} from "./geometry";
+import { world } from "./interior";
+import { createItem, fmt, catalog } from "./catalog";
+import { Icon } from "./common";
+export type Tool = "select" | "pan" | "orbit" | "measure" | "rooms";
+export interface Target {
+  r: Room;
+  i: Item;
+}
+interface Props {
+  reopen: () => void;
+  invalid: boolean;
+  rooms: Room[];
+  room: Room;
+  all: boolean;
+  plan: boolean;
+  sel?: string;
+  draft?: Target;
+  tool: Tool;
+  setTool: (t: Tool) => void;
+  changePlan: (x: boolean) => void;
+  pick: (r?: Room, i?: Item) => void;
+  move: (r: Room, i: Item, commit?: boolean) => void;
+  moveRoom: (r: Room) => void;
+  children: ReactNode;
+  fail: (s: string) => void;
+  exportRef: { current: (() => string) | null };
+  onOpen: (r: Room) => void;
+  onComplete: () => void;
+  onCancel: () => void;
+}
+type Gesture = {
+  start: Point;
+  mode: Tool | "item" | "wait";
+  r?: Room;
+  i?: Item;
+  v: typeof home;
+  origin: Point;
+  moved?: boolean;
+  pinch?: number;
+};
+const limit = (v: number, lo: number, hi: number) =>
+  Math.max(lo, Math.min(v, hi));
+const diff = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
+const length = (p: Point) => Math.hypot(p.x, p.y);
+export function sized(kind: Kind, r: Room) {
+  const item = createItem(kind);
+  if (kind === "column") item.h = r.height;
+  if (kind === "beam") {
+    item.base = Math.max(0, r.height - item.h);
+    item.w = Math.min(item.w, bounds(r.points).w);
+  }
+  return item;
+}
+export function Workspace({
+  reopen,
+  invalid,
+  rooms,
+  room,
+  all,
+  plan,
+  sel,
+  draft,
+  tool,
+  setTool,
+  changePlan,
+  pick,
+  move,
+  moveRoom,
+  children,
+  fail,
+  exportRef,
+  onOpen,
+  onComplete,
+  onCancel,
+}: Props) {
+  const root = useRef<HTMLDivElement>(null),
+    base = useRef<HTMLCanvasElement>(null),
+    over = useRef<HTMLCanvasElement>(null);
+  const studio = useRef<Studio | null>(null),
+    drag = useRef<Gesture | null>(null),
+    touches = useRef(new Map<number, Point>()),
+    space = useRef(false);
+  const tapped = useRef<{ id: string; time: number }>({ id: "", time: 0 });
+  const [v, view] = useState(home),
+    [measures, measure] = useState(true),
+    [walls, toggle] = useState(true),
+    [full, expand] = useState(false);
+  const [ruler, setRuler] = useState<Point[]>([]),
+    [support, supported] = useState(true);
+  const [preview, previewAt] = useState<Target>(),
+    [moving, moveTo] = useState<Room>();
+  const [dragKind, setKind] = useState<Item>();
+  const active = preview || draft;
+  const msg = moving
+    ? roomError(moving, rooms)
+    : active
+      ? placementError(active.i, active.r)
+      : null;
+  const visible = (all ? rooms : [room]).map((r) =>
+    moving && moving.id === r.id
+      ? moving
+      : !active
+        ? r
+        : {
+            ...r,
+            items: [
+              ...r.items.filter((i) => i.id !== active.i.id),
+              ...(active.r.id === r.id ? [active.i] : []),
+            ],
+          },
+  );
+  const focus = all ? "all" : room.id;
+  useLayoutEffect(() => {
+    const scene = new Studio(base.current!, over.current!);
+    studio.current = scene;
+    if (!scene.gl) {
+      supported(false);
+      changePlan(true);
+    }
+
+    const ro = new ResizeObserver(() => scene.resize());
+    ro.observe(root.current!);
+    scene.resize();
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const pt = local(e);
+      view((old) => {
+        const zoom = limit(old.zoom * Math.exp(-e.deltaY * 0.00165), 0.22, 6),
+          k = zoom / old.zoom;
+        return {
+          ...old,
+          zoom,
+          dx: old.dx * k + (pt.x - scene.w / 2) * (1 - k),
+          dy: old.dy * k + (pt.y - scene.h / 2) * (1 - k),
+        };
+      });
+    };
+    const el = over.current!;
+    el.addEventListener("wheel", wheel, { passive: false });
+    // A synthetic click after a touch can land on a newly opened inspector,
+    // including the Delete action. The canvas handles all touches via pointer events.
+    const cancelSyntheticClick = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchstart", cancelSyntheticClick, { passive: false });
+    const key = (e: KeyboardEvent) => {
+      if (
+        e.key.toLowerCase() === "f" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        e.type === "keydown" &&
+        !document.querySelector("dialog[open]") &&
+        !/INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName)
+      )
+        view(home);
+      if (e.code === "Space") space.current = e.type === "keydown";
+      if (e.key === "Escape") {
+        expand(false);
+        setRuler([]);
+        previewAt(undefined);
+        moveTo(undefined);
+        drag.current = null;
+      }
+    };
+    document.addEventListener("keydown", key);
+    document.addEventListener("keyup", key);
+    return () => {
+      ro.disconnect();
+      scene.dispose();
+      el.removeEventListener("touchstart", cancelSyntheticClick);
+      el.removeEventListener("wheel", wheel);
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("keyup", key);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    view(all && !plan ? { ...home, elev: 59, az: 27 } : home);
+    setRuler([]);
+    previewAt(undefined);
+    moveTo(undefined);
+    drag.current = null;
+  }, [focus, plan]);
+  useEffect(() => {
+    setRuler([]);
+  }, [tool]);
+  useLayoutEffect(() => {
+    const scene = studio.current!;
+    scene.resize();
+    exportRef.current = () => {
+      const saved = scene.frame;
+      scene.draw({
+        ...saved,
+        rooms: all ? rooms : [room],
+        selected: undefined,
+        bad: undefined,
+        fixed: undefined,
+      });
+      const png = scene.snapshot();
+      scene.draw(saved);
+      return png;
+    };
+    scene.draw({
+      view: v,
+      fixed: moving ? rooms : undefined,
+      rooms: visible,
+      plan: plan || !support,
+      all,
+      selected: active?.i.id ?? sel,
+      bad: msg ? (moving?.id ?? active?.i.id) : undefined,
+      measures,
+      focus: room.id,
+      showWalls: walls,
+      ruler,
+    });
+  }, [
+    v,
+    room,
+    all,
+    rooms,
+    plan,
+    sel,
+    measures,
+    walls,
+    ruler,
+    support,
+    active,
+    moving,
+  ]);
+  function local(e: { clientX: number; clientY: number }) {
+    const rect = over.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+  function at(i: Item, pt: Point, source = room) {
+    const r = (all && rooms.find((r) => inside(pt, world(r)))) || source;
+    const item = snapToWall(
+      { ...i, x: Math.round(pt.x - r.x), y: Math.round(pt.y - r.y) },
+      r,
+    );
+    return { r, i: item };
+  }
+  function down(e: PointerEvent<HTMLCanvasElement>) {
+    const s = studio.current!,
+      pt = local(e),
+      ground = s.floor(pt);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    touches.current.set(e.pointerId, pt);
+    if (touches.current.size >= 2) {
+      const [a, b] = touches.current.values();
+      drag.current = {
+        mode: "pan",
+        start: pt,
+        v,
+        origin: ground,
+        pinch: Math.max(1, length(diff(a, b))),
+      };
+      previewAt(undefined);
+      moveTo(undefined);
+      return;
+    }
+    const hit = s.hit(pt);
+    const gi: Gesture = {
+      mode: tool,
+      start: pt,
+      v,
+      r: hit.room,
+      i: hit.item,
+      origin: ground,
+    };
+    if (e.button === 1 || space.current) gi.mode = "pan";
+    else if (e.button === 2) gi.mode = plan ? "pan" : "orbit";
+    else if (tool === "measure") {
+      setRuler((old) => (old.length === 1 ? [...old, ground] : [ground]));
+      return;
+    } else if (tool === "rooms") {
+      if (!gi.r) gi.mode = "pan";
+    } else if (tool === "select") {
+      if (!gi.i || gi.i.locked || (draft && gi.i.id !== draft.i.id))
+        gi.mode = "wait";
+      else gi.mode = "item";
+    }
+    drag.current = gi;
+  }
+  function motion(e: PointerEvent<HTMLCanvasElement>) {
+    const d = drag.current,
+      s = studio.current!,
+      pt = local(e);
+    if (!d || !touches.current.has(e.pointerId)) return;
+    touches.current.set(e.pointerId, pt);
+    if (d.pinch) {
+      const [a, b] = touches.current.values();
+      if (a && b)
+        view({
+          ...d.v,
+          zoom: limit((d.v.zoom * length(diff(a, b))) / d.pinch, 0.22, 6),
+        });
+      return;
+    }
+    const delta = diff(pt, d.start);
+    if (!d.moved && length(delta) < 4) return;
+    d.moved = true;
+    const slide = diff(s.floor(pt), d.origin);
+    if (d.mode === "pan" || (d.mode === "wait" && plan))
+      view({ ...d.v, dx: d.v.dx + delta.x, dy: d.v.dy + delta.y });
+    else if (d.mode === "wait" || d.mode === "orbit")
+      view({
+        ...d.v,
+        az: d.v.az - delta.x * 0.42,
+        elev: limit(d.v.elev + delta.y * 0.35, 9, 90),
+      });
+    else if (d.mode === "item" && d.i && d.r) {
+      previewAt(
+        at(
+          d.i,
+          { x: d.r.x + d.i.x + slide.x, y: d.r.y + d.i.y + slide.y },
+          d.r,
+        ),
+      );
+    } else if (d.mode === "rooms" && d.r) {
+      const original = d.r,
+        shape = bounds(original.points);
+      let x = Math.round(original.x + slide.x),
+        y = Math.round(original.y + slide.y);
+      const sn = 10 / s.scale;
+      if (!e.altKey)
+        for (const other of rooms.filter((r) => r.id !== original.id)) {
+          const box = bounds(world(other));
+          for (const a of [box.minX, box.maxX])
+            for (const b of [shape.minX, shape.maxX])
+              if (Math.abs(a - x - b) < sn) x = a - b;
+          for (const a of [box.minY, box.maxY])
+            for (const b of [shape.minY, shape.maxY])
+              if (Math.abs(a - y - b) < sn) y = a - b;
+        }
+      moveTo({ ...original, x, y });
+    }
+  }
+  function up(e: PointerEvent<HTMLCanvasElement>) {
+    const d = drag.current,
+      s = studio.current!;
+    touches.current.delete(e.pointerId);
+    drag.current = null;
+    if (!d) return;
+    if (e.type === "pointerup" && !d.pinch) {
+      if (preview) {
+        if (msg) fail(msg);
+        else move(preview.r, preview.i);
+      } else if (moving) {
+        if (msg) fail(msg);
+        else moveRoom(moving);
+      } else if (!d.moved && e.button === 0 && tool === "select") {
+        if (draft && d.i?.id === draft.i.id) reopen();
+        else if (
+          all &&
+          e.pointerType === "touch" &&
+          !draft &&
+          d.r &&
+          tapped.current.id === d.r.id &&
+          performance.now() - tapped.current.time < 440
+        ) {
+          onOpen(d.r);
+          tapped.current = { id: "", time: 0 };
+        } else if (draft && d.i?.id !== draft.i.id) {
+          const a = at(draft.i, s.floor(local(e)), draft.r);
+          move(a.r, a.i);
+        } else if (!draft) {
+          if (all && d.r && e.pointerType === "touch")
+            tapped.current = { id: d.r.id, time: performance.now() };
+          pick(d.r, all && plan && e.pointerType === "touch" ? undefined : d.i);
+        }
+      } else if (!d.moved && tool === "rooms" && d.r) pick(d.r);
+    }
+    previewAt(undefined);
+    moveTo(undefined);
+  }
+  function native(e: DragEvent, drop = false) {
+    if (!e.dataTransfer.types.includes("application/forma")) return;
+    e.preventDefault();
+    const ground = studio.current!.floor(local(e));
+    const kind = Array.from(e.dataTransfer.types)
+      .find((m) => m.startsWith("application/forma-"))
+      ?.slice(18);
+    const type = kind === "roundtable" ? "roundTable" : kind;
+    if (!type || !catalog.some((c) => c.kind === type)) return;
+    const item = dragKind || sized(type as Kind, room);
+    if (!dragKind) setKind(item);
+    const target = at(item, ground);
+    if (drop) {
+      const err = placementError(target.i, target.r);
+      if (err) fail(err);
+      else move(target.r, target.i, true);
+      previewAt(undefined);
+      setKind(undefined);
+    } else previewAt(target);
+  }
+  const title =
+    tool === "measure"
+      ? ruler.length === 0
+        ? "İlk noktayı seçin"
+        : ruler.length === 1
+          ? "İkinci noktayı seçin"
+          : "Yeni ölçüm için bir nokta seçin"
+      : tool === "rooms"
+        ? "Odaları sürükleyerek yerleştirin"
+        : tool === "orbit"
+          ? "Görüş açısını değiştirmek için sürükleyin"
+          : tool === "pan"
+            ? "Görünümü kaydırmak için sürükleyin"
+            : draft
+              ? "Taşıyın veya zeminde bir yer seçin"
+              : "";
+  const rot = (deg: number) =>
+    view({
+      ...v,
+      az: (v.az + deg) % 360,
+      elev: v.elev > 83 ? home.elev : v.elev,
+    });
+  return (
+    <div className={"workspace " + (full ? "full " : "") + tool} ref={root}>
+      <canvas ref={base} aria-hidden="true" />
+      <canvas
+        ref={over}
+        data-testid="scene"
+        aria-label={plan ? "2B kat planı" : "3B oda görünümü"}
+        onPointerDown={down}
+        onPointerMove={motion}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onContextMenu={(e) => e.preventDefault()}
+        onDragOver={(e) => native(e)}
+        onDrop={(e) => native(e, true)}
+        onDragLeave={() => {
+          previewAt(undefined);
+          setKind(undefined);
+        }}
+        onDoubleClick={(e) => {
+          if (all && tool === "select" && !draft) {
+            const r = studio.current!.hit(local(e)).room;
+            if (r) onOpen(r);
+          }
+        }}
+      />
+      {children}
+      <div className="float top-right">
+        <button
+          className={"text-tool " + (measures ? "checked" : "")}
+          onClick={() => measure(!measures)}
+          aria-pressed={measures}
+          title="Oda ölçülerini göster veya gizle"
+        >
+          <Ruler />
+          <span>Ölçüler</span>
+        </button>
+        {!plan && (
+          <>
+            <i />
+            <Icon
+              label={walls ? "Duvarları gizle" : "Duvarları göster"}
+              action={() => toggle(!walls)}
+              icon={walls ? Eye : EyeOff}
+            />
+          </>
+        )}
+        <i />
+        <Icon
+          label={full ? "Tam ekrandan çık" : "Tam ekran"}
+          icon={full ? Minimize : Maximize}
+          action={() => expand(!full)}
+        />
+      </div>
+      {!plan && (
+        <div className="orbit-ui">
+          <Icon label="Sola döndür" icon={RotateCcw} action={() => rot(-45)} />
+          <button
+            className="compass"
+            onClick={() =>
+              view({
+                ...v,
+                elev: v.elev === 90 ? home.elev : 90,
+                az: v.elev === 90 ? home.az : 0,
+              })
+            }
+            title={v.elev === 90 ? "Perspektife dön" : "Tam üstten bak"}
+            aria-label={v.elev === 90 ? "Perspektife dön" : "Tam üstten bak"}
+          >
+            <svg
+              viewBox="0 0 56 56"
+              style={{ transform: "rotate(" + v.az + "deg)" }}
+            >
+              <circle cx="28" cy="28" r="26" fill="white" stroke="#dbdbda" />
+              <path fill="#e95e2f" d="M28 11 35 30 28 27 21 30Z" />
+              <path fill="#a0a4a7" d="M28 45 21 30 28 27 35 30Z" />
+            </svg>
+          </button>
+          <Icon label="Sağa döndür" icon={RotateCw} action={() => rot(45)} />
+        </div>
+      )}
+      <div className="float bottom-tools">
+        <Icon
+          label="Seç ve taşı (V)"
+          icon={MousePointer2}
+          active={tool === "select"}
+          action={() => setTool("select")}
+        />
+        <Icon
+          label="Kaydır (H)"
+          icon={Hand}
+          active={tool === "pan"}
+          action={() => setTool("pan")}
+        />
+        {!plan && (
+          <Icon
+            label="Görünümü döndür (O)"
+            icon={Rotate3D}
+            active={tool === "orbit"}
+            action={() => setTool("orbit")}
+          />
+        )}
+        {all && plan && (
+          <Icon
+            label="Odaları taşı"
+            icon={Move}
+            active={tool === "rooms"}
+            action={() => setTool("rooms")}
+          />
+        )}
+        <i />
+        <Icon
+          label="Mesafe ölç (M)"
+          icon={Ruler}
+          active={tool === "measure"}
+          action={() => setTool("measure")}
+        />
+        {full && (
+          <Icon
+            label={plan ? "3B Görünüm" : "2B Plan"}
+            icon={Box}
+            action={() => changePlan(!plan)}
+          />
+        )}
+      </div>
+      <div className="float zoom">
+        <Icon
+          label="Uzaklaştır"
+          icon={Minus}
+          action={() => view({ ...v, zoom: limit(v.zoom / 1.2, 0.22, 6) })}
+        />
+        <button
+          className="percent"
+          title="Yakınlaştırmayı sıfırla"
+          onClick={() => view({ ...v, zoom: 1, dx: 0, dy: 0 })}
+        >
+          %{Math.round(v.zoom * 100)}
+        </button>
+        <Icon
+          label="Yakınlaştır"
+          icon={Plus}
+          action={() => view({ ...v, zoom: limit(v.zoom * 1.2, 0.22, 6) })}
+        />
+        <i />
+        <Icon label="Ekrana sığdır (F)" icon={Scan} action={() => view(home)} />
+      </div>
+      {(title || msg || !support) && (
+        <div role="status" className={"notice " + (msg ? "warning" : "")}>
+          {msg && <TriangleAlert size={16} />}
+          <span>{msg || title || "WebGL kullanılamıyor. 2B plan açık."}</span>
+          {draft && !preview && (
+            <>
+              <Icon
+                extra="mobileonly"
+                label="Ölçüleri düzenle"
+                icon={Pencil}
+                action={reopen}
+              />
+              <Icon label="İptal" icon={X} action={onCancel} />
+              <Icon
+                label="Yerleşimi onayla"
+                icon={Check}
+                action={onComplete}
+                disabled={!!msg || invalid}
+              />
+            </>
+          )}
+          {tool !== "select" && !draft && (
+            <Icon
+              label="Aracı kapat"
+              icon={X}
+              action={() => setTool("select")}
+            />
+          )}
+        </div>
+      )}
+      {moving && (
+        <div className="float moving-info">
+          {moving.name} · X {fmt(moving.x)} / Y {fmt(moving.y)} cm
+        </div>
+      )}
+    </div>
+  );
+}

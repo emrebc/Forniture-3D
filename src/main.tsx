@@ -1,0 +1,977 @@
+import { logo } from "./assets";
+import { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ChevronDown,
+  Undo2,
+  Redo2,
+  Plus,
+  CloudCheck,
+  CloudOff,
+  Download,
+  Box,
+  LayoutGrid,
+  House,
+  Armchair,
+  DoorOpen,
+  Layers3,
+  SwatchBook,
+  CircleHelp,
+  PanelLeftClose,
+  FileJson,
+  ImageDown,
+  FolderOpen,
+  Pencil,
+  PencilRuler,
+  Check,
+  Lock,
+  ArrowRight,
+  Trash2,
+  FilePlus2,
+  Upload,
+  Boxes,
+  Grid2X2,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { uid, blankRoom, fmt, sample } from "./catalog";
+import type { Project, Room, Kind, Item } from "./types";
+import {
+  area,
+  bounds,
+  placementError,
+  doorWarning,
+  roomError,
+  findSpot,
+  isWall,
+  snapToWall,
+} from "./geometry";
+import { world } from "./interior";
+import { parseProject, projectLimits } from "./validation";
+import { current, load, save, files, download } from "./storage";
+import { Colors, Dialog, Icon, Validation } from "./common";
+import { Workspace, sized } from "./Workspace";
+import type { Target, Tool } from "./Workspace";
+import { Catalog, Details, Rooms, NewProject, photo, titles } from "./panels";
+import type { Panel } from "./panels";
+import RoomEditor from "./RoomEditor";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/manrope";
+import "./style.css";
+
+type Modal = "new" | "rename" | "remove" | "help" | null;
+type MenuName = "rooms" | "project" | "export" | null;
+const nav: [Panel, LucideIcon][] = [
+  ["Odalar", House],
+  ["Mobilya", Armchair],
+  ["Yapı", DoorOpen],
+  ["Yüzeyler", SwatchBook],
+  ["Eşyalar", Layers3],
+];
+const small = () => matchMedia("(max-width: 820px)").matches;
+function App() {
+  const [file, setFile] = useState(current),
+    { id, project: p } = file;
+  const [stored, setStored] = useState(true),
+    [past, setPast] = useState<Project[]>([]),
+    [future, setFuture] = useState<Project[]>([]);
+  const [focus, setFocus] = useState(p.rooms[0].id),
+    [all, setAll] = useState(false),
+    [plan, setPlan] = useState(false),
+    [tab, panel] = useState<Panel>("Mobilya"),
+    [open, show] = useState(!small());
+  const [invalid, report] = useState<string[]>([]);
+  const [sel, select] = useState<string>(),
+    [draft, setDraft] = useState<Target>(),
+    [tool, setTool] = useState<Tool>("select");
+  const [modal, dialog] = useState<Modal>(null),
+    [menu, choose] = useState<MenuName>(null),
+    [edit, editor] = useState<Room>();
+  const [toast, say] = useState(""),
+    timer = useRef(0),
+    exp = useRef<(() => string) | null>(null),
+    input = useRef<HTMLInputElement>(null);
+  const room = p.rooms.find((r) => r.id === focus) || p.rooms[0],
+    item = room.items.find((i) => i.id === sel);
+  const target = draft || (item ? { r: room, i: item } : undefined);
+  const error = invalid.length
+    ? "Ölçü alanlarını kontrol edin."
+    : draft
+      ? placementError(draft.i, draft.r)
+      : null;
+  const fresh =
+    !!draft && !p.rooms.some((r) => r.items.some((i) => i.id === draft.i.id));
+  function fail(s: string) {
+    say(s);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => say(""), 3600);
+  }
+  useEffect(() => {
+    try {
+      save(id, p);
+      setStored(true);
+    } catch {
+      setStored(false);
+      fail("Yerel kayıt yapılamadı. Dosyanızı dışa aktarın.");
+    }
+  }, [p, id]);
+  useEffect(() => {
+    const close = (e: Event) => {
+      if (!(e.target as Element).closest(".menu-root")) choose(null);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+  function cancel() {
+    select(undefined);
+    setDraft(undefined);
+    choose(null);
+  }
+  function switchRoom(r?: Room) {
+    cancel();
+    setAll(!r);
+    if (r) setFocus(r.id);
+    setTool("select");
+    say("");
+    if (small()) show(false);
+  }
+  function toggleMenu(value: MenuName) {
+    choose(menu === value ? null : value);
+  }
+  function go(t: Panel) {
+    say("");
+    if (t === tab && !open && target) {
+      show(true);
+      return;
+    }
+    if (t === tab && open && !target) {
+      show(false);
+      return;
+    }
+    cancel();
+    panel(t);
+    show(true);
+    setTool("select");
+  }
+  function project(next: Project, otherId = uid(), newFile = false) {
+    say("");
+    if (!stored) exportFile();
+    if (newFile) {
+      const existing = files().map((f) => f.name);
+      const title = next.name.slice(0, 74);
+      for (let j = 2; existing.includes(next.name); j++)
+        next = { ...next, name: title + " (" + j + ")" };
+    }
+    setFile({ id: otherId, project: next });
+    setPast([]);
+    setFuture([]);
+    setFocus(next.rooms[0].id);
+    setPlan(newFile);
+    setAll(newFile && next.rooms.length > 1);
+    cancel();
+    dialog(null);
+    setTool("select");
+    panel(newFile ? "Odalar" : "Mobilya");
+    show(!small());
+  }
+  function commit(next: Project) {
+    try {
+      parseProject(JSON.stringify(next));
+    } catch (e) {
+      fail((e as Error).message);
+      return false;
+    }
+    say("");
+    setPast([...past.slice(-59), p]);
+    setFuture([]);
+    setFile({ id, project: next });
+    return true;
+  }
+  function history(redo = false) {
+    const src = redo ? future : past;
+    if (!src.length) return;
+    const prev = src[src.length - 1];
+    setFile({ id, project: prev });
+    if (redo) {
+      setPast([...past, p]);
+      setFuture(future.slice(0, -1));
+    } else {
+      setFuture([...future, p]);
+      setPast(past.slice(0, -1));
+    }
+    cancel();
+    setTool("select");
+  }
+  function replace(r: Room) {
+    const err = roomError(r, p.rooms);
+    if (err) {
+      fail(err);
+      return false;
+    }
+    if (commit({ ...p, rooms: p.rooms.map((a) => (a.id === r.id ? r : a)) })) {
+      setFocus(r.id);
+      return true;
+    }
+    return false;
+  }
+  function saveDrawing(value: Room) {
+    const exists = p.rooms.some((r) => r.id === value.id),
+      b = bounds(value.points);
+    const r = exists
+      ? { ...value, items: value.items.map((i) => snapToWall(i, value)) }
+      : { ...value, x: value.x - b.minX, y: value.y - b.minY };
+    const err = roomError(r, p.rooms);
+    if (err) return err;
+    if (r.points.length > 100) return "Bir oda en fazla 100 köşeli olabilir.";
+    if (
+      !commit({
+        ...p,
+        rooms: exists
+          ? p.rooms.map((old) => (old.id === r.id ? r : old))
+          : [...p.rooms, r],
+      })
+    )
+      return "Oda kaydedilemedi. Ölçüleri ve adı kontrol edin.";
+    editor(undefined);
+    switchRoom(r);
+    return null;
+  }
+  function addRoom() {
+    const b = bounds(p.rooms.flatMap(world));
+    editor(blankRoom("Oda " + (p.rooms.length + 1), 400, 350, b.maxX, b.minY));
+  }
+  function pick(r?: Room, i?: Item) {
+    cancel();
+    say("");
+    if (r) setFocus(r.id);
+    select(i?.id);
+    if (i) show(true);
+    else if (small()) show(false);
+  }
+  function move(r: Room, i: Item, immediate = false) {
+    if (invalid.length) {
+      fail("Ölçü alanlarını kontrol edin.");
+      return;
+    }
+    if (draft && !immediate) {
+      setDraft({ i, r });
+      return;
+    }
+    const err = placementError(i, r);
+    if (err) {
+      fail(err);
+      return;
+    }
+    const result = {
+      ...p,
+      rooms: p.rooms.map((a) => {
+        const idx = a.items.findIndex((b) => b.id === i.id);
+        if (a.id === r.id)
+          return {
+            ...a,
+            items:
+              idx === -1
+                ? [...a.items, i]
+                : a.items.map((b) => (b.id === i.id ? i : b)),
+          };
+        return idx === -1
+          ? a
+          : { ...a, items: a.items.filter((b) => b.id !== i.id) };
+      }),
+    };
+    if (commit(result)) {
+      const warning = doorWarning(i, r);
+      if (warning) fail(warning);
+      setDraft(undefined);
+      setFocus(r.id);
+      select(i.id);
+      setTool("select");
+      if (immediate) show(!small());
+      else if (!small()) show(true);
+    }
+  }
+  function start(kind: Kind, copy?: Item) {
+    say("");
+    const b = bounds(room.points);
+    const i = copy
+      ? { ...copy, id: uid(), locked: false }
+      : { ...sized(kind, room), x: b.minX + b.w / 2, y: b.minY + b.d / 2 };
+    const valid = findSpot(i, room);
+    select(undefined);
+    setDraft({ r: room, i: valid || snapToWall(i, room) });
+    setTool("select");
+    show(true);
+  }
+  function change(patch: Partial<Item>) {
+    if (!target) return;
+    const { r, i } = target;
+    let next = snapToWall({ ...i, ...patch }, r);
+    next.angle = ((next.angle % 360) + 360) % 360;
+    if (i.kind === "beam" && patch.h !== undefined)
+      next.base = Math.max(0, r.height - next.h);
+    if (draft || placementError(next, r)) setDraft({ r, i: next });
+    else move(r, next);
+  }
+  function spot() {
+    if (!target) return;
+    const i = findSpot(target.i, target.r);
+    if (!i) return fail("Uygun yer bulunamadı. Ölçüyü veya açıyı değiştirin.");
+    setDraft({ r: target.r, i });
+  }
+  function apply() {
+    if (draft && !error) move(draft.r, draft.i, true);
+  }
+  function remove() {
+    if (
+      item &&
+      !item.locked &&
+      replace({ ...room, items: room.items.filter((i) => i.id !== sel) })
+    )
+      cancel();
+  }
+  function changePlan(val: boolean) {
+    setPlan(val);
+    setTool("select");
+  }
+  function exportFile(image = false) {
+    choose(null);
+    if (image) {
+      const url = exp.current?.();
+      if (url) download(p.name + ".png", url);
+    } else
+      download(
+        p.name + ".forma.json",
+        URL.createObjectURL(
+          new Blob([JSON.stringify(p, null, 2)], { type: "application/json" }),
+        ),
+      );
+  }
+  async function importFile(f: File) {
+    try {
+      if (f.size > projectLimits.bytes)
+        throw Error("Dosya 5 MB sınırını aşıyor.");
+      project(parseProject(await f.text()));
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    function hot(e: KeyboardEvent) {
+      if (
+        modal ||
+        edit ||
+        /INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName)
+      )
+        return;
+      const k = e.key.toLowerCase();
+      if (k === "escape") {
+        if (menu) choose(null);
+        else {
+          cancel();
+          setTool("select");
+          if (small()) show(false);
+        }
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        if (k === "z" || k === "y") {
+          e.preventDefault();
+          history(k === "y" || e.shiftKey);
+        }
+        if (k === "s") {
+          e.preventDefault();
+          exportFile();
+        }
+        if (k === "d" && item && !error) {
+          e.preventDefault();
+          start(item.kind, item);
+        }
+        return;
+      }
+      if (!e.altKey && ["v", "h", "m", "o"].includes(k)) {
+        if (k === "o") setPlan(false);
+        setTool(
+          k === "v"
+            ? "select"
+            : k === "m"
+              ? "measure"
+              : k === "o"
+                ? "orbit"
+                : "pan",
+        );
+      }
+      if (
+        k === "enter" &&
+        draft &&
+        document.activeElement?.tagName !== "BUTTON"
+      )
+        apply();
+      if (!target || target.i.locked || invalid.length) return;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        draft ? cancel() : remove();
+        return;
+      }
+      if (k === "r" && !isWall(target.i.kind))
+        change({ angle: target.i.angle + (e.shiftKey ? -45 : 45) });
+      if (k.startsWith("arrow")) {
+        e.preventDefault();
+        const delta = e.shiftKey ? 10 : 1;
+        const { r, i } = target;
+        const next = snapToWall(
+          {
+            ...i,
+            x:
+              i.x +
+              (k === "arrowright" ? delta : k === "arrowleft" ? -delta : 0),
+            y: i.y + (k === "arrowdown" ? delta : k === "arrowup" ? -delta : 0),
+          },
+          r,
+        );
+        move(r, next);
+      }
+    }
+    document.addEventListener("keydown", hot);
+    return () => document.removeEventListener("keydown", hot);
+  });
+  const list = menu === "project" ? files() : [];
+  const back = () => {
+    cancel();
+    if (small()) show(false);
+  };
+  return (
+    <div className="app">
+      <header className="top">
+        <div className="leftbar">
+          <div className="brand">
+            <img src={logo} alt="" />
+            <span>Forma</span>
+          </div>
+          <i />
+          <div className="menu-root">
+            <button
+              className="filebutton"
+              aria-label={"Proje menüsü · " + p.name}
+              onClick={() => toggleMenu("project")}
+            >
+              <span>{p.name}</span>
+              <ChevronDown />
+            </button>
+            {menu === "project" && (
+              <div className="popup projects">
+                <button
+                  onClick={() => {
+                    dialog("rename");
+                    choose(null);
+                  }}
+                >
+                  <Pencil />
+                  Yeniden adlandır
+                </button>
+                <button
+                  onClick={() => {
+                    dialog("new");
+                    choose(null);
+                  }}
+                >
+                  <FilePlus2 />
+                  Yeni proje
+                </button>
+                <button
+                  onClick={() => {
+                    input.current?.click();
+                    choose(null);
+                  }}
+                >
+                  <Upload />
+                  Dosyadan aç
+                </button>
+                <button onClick={() => project(sample())}>
+                  <Box />
+                  Örnek evi aç
+                </button>
+                <hr />
+                <small>Bu tarayıcıdaki projeler</small>
+                {list
+                  .sort((a, b) => Number(b.id === id) - Number(a.id === id))
+                  .map((a) => (
+                    <button
+                      key={a.id}
+                      onClick={() => project(load(a.id), a.id)}
+                    >
+                      <FolderOpen />
+                      <span>{a.name}</span>
+                      <small>
+                        {a.n} oda
+                        {list.filter((b) => b.name === a.name).length > 1
+                          ? " · " + a.id.slice(-4)
+                          : ""}
+                      </small>
+                      {id === a.id && <Check />}
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+          <button
+            className={"save-status " + (stored ? "" : "danger")}
+            title={stored ? "Bu tarayıcıya kaydedildi" : "Kaydetme başarısız"}
+            aria-label="Kayıt durumu"
+            onClick={() =>
+              fail(
+                stored
+                  ? "Bu tarayıcıya otomatik kaydedildi."
+                  : "JSON dosyası olarak dışa aktarın.",
+              )
+            }
+          >
+            {stored ? <CloudCheck /> : <CloudOff />}
+          </button>
+        </div>
+        <div className="modes">
+          <button aria-pressed={plan} onClick={() => changePlan(true)}>
+            <Grid2X2 />
+            2B<span>Plan</span>
+          </button>
+          <button aria-pressed={!plan} onClick={() => changePlan(false)}>
+            <Box />
+            3B<span>Görünüm</span>
+          </button>
+        </div>
+        <div className="rightbar">
+          <Icon
+            label="Geri al (⌘Z)"
+            icon={Undo2}
+            disabled={!past.length}
+            action={() => history()}
+          />
+          <Icon
+            label="Yinele (⇧⌘Z)"
+            icon={Redo2}
+            disabled={!future.length}
+            action={() => history(true)}
+          />
+          <i />
+          <button
+            className="outline new"
+            aria-label="Yeni proje"
+            onClick={() => dialog("new")}
+          >
+            <Plus />
+            <span>Yeni proje</span>
+          </button>
+          <div className="menu-root">
+            <button
+              className="primary export"
+              aria-label="Dışa aktar"
+              onClick={() => toggleMenu("export")}
+            >
+              <Download />
+              <span>Dışa aktar</span>
+            </button>
+            {menu === "export" && (
+              <div className="popup exports">
+                <button onClick={() => exportFile()}>
+                  <FileJson />
+                  Proje dosyası (.json)
+                </button>
+                <button onClick={() => exportFile(true)}>
+                  <ImageDown />
+                  Görsel (.png)
+                </button>
+                <button
+                  onClick={() => {
+                    input.current?.click();
+                    choose(null);
+                  }}
+                >
+                  <FolderOpen />
+                  Dosyadan aç
+                </button>
+                {draft && (
+                  <p className="description">
+                    Proje dosyası yalnızca onaylanan yerleşimleri içerir.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+      <input
+        type="file"
+        hidden
+        accept=".json"
+        ref={input}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void importFile(file);
+          e.target.value = "";
+        }}
+      />
+      <main>
+        <nav>
+          {nav.map(([name, Glyph]) => (
+            <button
+              key={name}
+              aria-pressed={name === tab && open}
+              onClick={() => go(name)}
+            >
+              <Glyph />
+              <span>{name}</span>
+            </button>
+          ))}
+          <button className="help" onClick={() => dialog("help")}>
+            <CircleHelp />
+            <span>Yardım</span>
+          </button>
+        </nav>
+        {open && (
+          <button
+            className="shade"
+            aria-label="Paneli gizle"
+            onClick={() => {
+              const errorField = document.querySelector<HTMLInputElement>(
+                'aside input[aria-invalid="true"]',
+              );
+              if (errorField) {
+                errorField.focus();
+                return;
+              }
+              show(false);
+            }}
+          />
+        )}
+        <aside hidden={!open}>
+          <div
+            className="shelf"
+            hidden={!!target || !(tab === "Mobilya" || tab === "Yapı")}
+          >
+            <Catalog
+              key={tab === "Yapı" ? "build" : "furniture"}
+              build={tab === "Yapı"}
+              start={start}
+              close={() => show(false)}
+              editor={() => editor(room)}
+            />
+          </div>
+          {target ? (
+            <Validation.Provider value={report}>
+              <Details
+                key={target.i.id}
+                target={target}
+                isNew={fresh}
+                draft={!!draft}
+                change={change}
+                apply={apply}
+                close={back}
+                remove={remove}
+                duplicate={() => start(target.i.kind, target.i)}
+                error={error}
+                spot={spot}
+                mobile={() => show(false)}
+              />
+            </Validation.Provider>
+          ) : tab === "Mobilya" || tab === "Yapı" ? null : (
+            <>
+              <div className="heading">
+                <h2>{titles[tab]}</h2>
+                <Icon
+                  label="Paneli kapat"
+                  action={() => show(false)}
+                  icon={PanelLeftClose}
+                />
+              </div>
+              {tab === "Odalar" ? (
+                <Rooms
+                  project={p}
+                  room={room}
+                  all={all}
+                  pick={switchRoom}
+                  edit={editor}
+                  add={addRoom}
+                  remove={() => dialog("remove")}
+                  update={replace}
+                  layout={() => {
+                    cancel();
+                    setPlan(true);
+                    setAll(true);
+                    setTool("rooms");
+                    if (small()) show(false);
+                  }}
+                />
+              ) : (
+                <div className="scroll other-panel">
+                  <h3>{room.name}</h3>
+                  {tab === "Yüzeyler" ? (
+                    <>
+                      <Colors
+                        label="Duvar rengi"
+                        value={room.wall}
+                        change={(wall) => replace({ ...room, wall })}
+                        colors={[
+                          "#f2ece1",
+                          "#eee9df",
+                          "#ded7cb",
+                          "#d6ddcb",
+                          "#d2dce2",
+                          "#b9b0ab",
+                          "#636b62",
+                        ]}
+                      />
+                      <Colors
+                        label="Parke rengi"
+                        value={room.floor}
+                        change={(floor) => replace({ ...room, floor })}
+                        colors={[
+                          "#deb991",
+                          "#f2dfbd",
+                          "#d8c3a4",
+                          "#bba288",
+                          "#ae8056",
+                          "#785841",
+                          "#50413a",
+                        ]}
+                      />
+                      <div
+                        className="wood"
+                        style={{ backgroundColor: room.floor }}
+                      ></div>
+                      <button
+                        className="outline wide"
+                        onClick={() =>
+                          replace({
+                            ...room,
+                            wall: "#f2ece1",
+                            floor: "#deb991",
+                          })
+                        }
+                      >
+                        Varsayılan renkler
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {room.items.map((i) => (
+                        <button
+                          key={i.id}
+                          className="room-row"
+                          onClick={() => pick(room, i)}
+                        >
+                          <img src={photo(i.kind)} alt="" />
+                          <div>
+                            <strong>{i.name}</strong>
+                            <small>
+                              {fmt(i.w)} × {fmt(i.d)} × {fmt(i.h)} cm
+                            </small>
+                          </div>
+                          {i.locked ? <Lock /> : <ArrowRight />}
+                        </button>
+                      ))}
+                      {!room.items.length && (
+                        <div className="empty">
+                          <Boxes />
+                          Bu oda boş.
+                          <button
+                            className="outline"
+                            onClick={() => go("Mobilya")}
+                          >
+                            Mobilya ekle
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </aside>
+        <Workspace
+          rooms={p.rooms}
+          room={room}
+          all={all}
+          plan={plan}
+          sel={sel}
+          draft={draft}
+          tool={tool}
+          setTool={setTool}
+          changePlan={changePlan}
+          pick={pick}
+          move={move}
+          moveRoom={replace}
+          onOpen={switchRoom}
+          fail={fail}
+          exportRef={exp}
+          reopen={() => show(true)}
+          invalid={!!invalid.length}
+          onComplete={apply}
+          onCancel={back}
+        >
+          <div className="menu-root room-choice">
+            <button
+              className="float room-button"
+              onClick={() => toggleMenu("rooms")}
+              aria-label="Oda seç"
+            >
+              {all ? <House /> : <LayoutGrid />}
+              <strong>{all ? "Tüm ev" : room.name}</strong>
+              <span>
+                {fmt(
+                  (all
+                    ? p.rooms.reduce((a, r) => a + area(r.points), 0)
+                    : area(room.points)) / 1e4,
+                )}{" "}
+                m²
+              </span>
+              <ChevronDown />
+            </button>
+            {menu === "rooms" && (
+              <div className="popup">
+                <button onClick={() => switchRoom()}>
+                  <House />
+                  Tüm ev{all && <Check />}
+                </button>
+                {p.rooms.map((r) => (
+                  <button key={r.id} onClick={() => switchRoom(r)}>
+                    <LayoutGrid />
+                    <span>{r.name}</span>
+                    <small>{fmt(area(r.points) / 1e4)} m²</small>
+                    {r.id === room.id && !all && <Check />}
+                  </button>
+                ))}
+                <hr />
+                <button
+                  onClick={() => {
+                    editor(room);
+                    choose(null);
+                  }}
+                >
+                  <PencilRuler />
+                  Odayı çiz ve düzenle
+                </button>
+                <button
+                  disabled={p.rooms.length >= 30}
+                  onClick={() => {
+                    addRoom();
+                    choose(null);
+                  }}
+                >
+                  <Plus />
+                  Oda ekle
+                </button>
+              </div>
+            )}
+          </div>
+          {toast && (
+            <button role="status" className="toast" onClick={() => say("")}>
+              {toast}
+            </button>
+          )}
+        </Workspace>
+      </main>
+      {edit && (
+        <RoomEditor
+          room={edit}
+          onClose={() => editor(undefined)}
+          onSave={saveDrawing}
+        />
+      )}
+      {modal === "new" && (
+        <NewProject
+          close={() => dialog(null)}
+          create={(next) => project(next, uid(), true)}
+        />
+      )}
+      {modal === "rename" && (
+        <Dialog title="Proje adı" close={() => dialog(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = String(
+                new FormData(e.currentTarget).get("name"),
+              ).trim();
+              if (name && commit({ ...p, name })) dialog(null);
+            }}
+          >
+            <input
+              name="name"
+              aria-label="Proje adı"
+              className="plain"
+              defaultValue={p.name}
+              required
+              maxLength={80}
+              autoFocus
+            />
+            <button className="primary wide">
+              <Check />
+              Kaydet
+            </button>
+          </form>
+        </Dialog>
+      )}
+      {modal === "remove" && (
+        <Dialog title="Odayı sil" close={() => dialog(null)}>
+          <p>
+            {room.name} ve içindeki {room.items.length} eşya silinsin mi?
+          </p>
+          <div className="dialog-actions row">
+            <button className="outline" onClick={() => dialog(null)}>
+              Vazgeç
+            </button>
+            <button
+              className="primary"
+              onClick={() => {
+                const rooms = p.rooms.filter((r) => r.id !== room.id);
+                commit({ ...p, rooms });
+                switchRoom(rooms[0]);
+                dialog(null);
+              }}
+            >
+              <Trash2 />
+              Odayı sil
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {modal === "help" && (
+        <Dialog title="Forma ile ilk adımlar" close={() => dialog(null)}>
+          <div className="how">
+            <p>
+              <b>1. Planınızı çizin</b>Yeni proje ile oda sayısını ve ölçüleri
+              girin. Odalar bölümünde bir oda seçin. “Odayı çiz ve düzenle” ile
+              duvar, girinti ve çıkıntı ekleyin. Kiriş ve kolonlar Yapı
+              bölümünde.
+            </p>
+            <p>
+              <b>2. Eşyaları yerleştirin</b>Bir karta tıklayıp ölçüleri girin ve
+              Yerleştir’i seçin. Fareyle kartı doğrudan odaya
+              sürükleyebilirsiniz. Telefonda karta dokunup “Planda taşı”yı
+              seçin. Eşyayı sürükleyin ve onay işaretine dokunun. Kırmızı eşya
+              başka bir katıya değiyor veya sınırı aşıyor. Halı üstüne mobilya
+              koyabilirsiniz.
+            </p>
+            <p>
+              <b>3. Görüş açısını değiştirin</b>Boş alanda sürükleyin veya alt
+              köşedeki okları kullanın. İki parmakla yakınlaştırın. Pusula tam
+              üstten görünümü açar. Oda menüsünden tüm eve geçin. Planda bir
+              odaya çift dokunarak onu tek başına açabilirsiniz.
+            </p>
+            <p>
+              <b>Kısayollar</b>V seçer, H kaydırır, O döndürür, M mesafe ölçer.
+              Seçilen eşyayı R ile çevirin. Ok tuşları 1 cm, Shift ile 10 cm
+              taşır. Delete siler. Esc çıkış yapar.
+            </p>
+            <p>
+              Projeniz bu tarayıcıya kaydedilir. Başka bir cihaza taşımak için
+              JSON dosyasını dışa aktarın.
+            </p>
+          </div>
+          <button className="primary wide" onClick={() => dialog(null)}>
+            Anladım
+          </button>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
