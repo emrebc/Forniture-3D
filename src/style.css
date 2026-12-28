@@ -867,6 +867,11 @@ aside {
   width: 100%;
   margin-top: 12px;
 }
+.structure-tools {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 15px;
+}
 .heading + .wide {
   margin: 0 0 15px;
 }
@@ -1711,5 +1716,16 @@ aside[hidden],
   }
   .room-button strong {
     max-width: 65px;
+  }
+}
+
+@media (max-height: 540px) {
+  .modal .modalbody {
+    display: block;
+    overflow: auto;
+  }
+  .modalbody .new-rooms {
+    max-height: none;
+    overflow: visible;
   }
 }

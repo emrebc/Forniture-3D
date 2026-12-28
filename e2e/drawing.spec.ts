@@ -6,6 +6,8 @@ test("Oda çakışması engellenir ve elle çizilen girintili plan yeniden açı
   await page.goto("/");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
+  await button("Proje aç").click();
+  await button("Örnek evi aç").click();
   const dialog = page.getByRole("dialog", { name: "Oda planı" });
   const fill = (name: string, s: string) =>
     dialog.getByLabel(name, { exact: true }).fill(s);
@@ -14,7 +16,10 @@ test("Oda çakışması engellenir ve elle çizilen girintili plan yeniden açı
   await button("Oda seç").click();
   await button("Odayı çiz ve düzenle").click();
   await fill("Genişlik", "700");
-  await press("Odayı kaydet");
+  await dialog.getByLabel("Genişlik", { exact: true }).blur();
+  await expect(
+    dialog.getByRole("button", { name: "Odayı kaydet" }),
+  ).toBeDisabled();
   await expect(dialog.getByRole("status")).toContainText("çakış");
   await press("Vazgeç");
   await button("Oda seç").click();
@@ -36,6 +41,8 @@ test("Oda çakışması engellenir ve elle çizilen girintili plan yeniden açı
   await expect(dialog).toBeHidden();
   await expect(button("Oda seç")).toContainText("12,1 m²");
   await page.reload();
+  await button("Proje aç").click();
+  await page.getByRole("button", { name: /Evim/ }).click();
   await button("Oda seç").click();
   await page.getByRole("button", { name: /Çalışma odası/ }).click();
   await expect(button("Oda seç")).toContainText("12,1 m²");

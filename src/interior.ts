@@ -223,11 +223,19 @@ export function roomShape(r: Room, all: boolean) {
     strip.rotation.x = (sign * Math.PI) / 2;
     strip.position.set(0, 0.09, -sign * (size / 2 + 17));
     group.add(strip);
+    // Side faces of a stepped wall belong to the two parallel runs.
+    // Cutting them independently would open holes in the back wall.
+    const before = segments[(j + segments.length - 1) % segments.length];
+    const after = segments[(j + 1) % segments.length];
+    const face =
+      before.nx * after.nx + before.ny * after.ny > 0.9999
+        ? before
+        : { nx, ny };
     group.userData = {
       nx,
       ny,
       update: (vx: number, vy: number, top: boolean) => {
-        const visible = nx * vx + ny * vy < -0.004 && !top;
+        const visible = face.nx * vx + face.ny * vy < -0.004 && !top;
         tall.visible = visible;
         skirting.visible = visible;
         ao.visible = visible;

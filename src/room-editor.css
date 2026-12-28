@@ -640,3 +640,118 @@
   outline: 2px solid #cb552a;
   outline-offset: -2px;
 }
+
+.re-blank.re-dialog {
+  height: 100dvh;
+  width: 100vw;
+  border-radius: 0;
+  box-shadow: none;
+}
+.re-blank::backdrop {
+  background: #fff;
+  backdrop-filter: none;
+}
+.re-blank .re-header {
+  padding: 14px 24px;
+}
+.re-blank .re-header h2 {
+  border-left: 1px solid var(--re-line);
+  padding: 1px 0 1px 18px;
+  margin-left: 6px;
+  font:
+    620 15px "Inter Variable",
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.re-blank .re-brand {
+  font:
+    820 25px "Manrope Variable",
+    sans-serif;
+  letter-spacing: -0.062em;
+}
+.re-blank .re-brand img {
+  width: 34px;
+  height: 34px;
+}
+.re-blank .re-batch {
+  margin-left: auto;
+  background: #fff;
+  color: #30322f;
+  font-weight: 600;
+  font-size: 13px;
+  border: 1px solid #dbdbd6;
+  border-radius: 10px;
+  min-height: 38px;
+  padding: 0 13px;
+}
+.re-blank .re-batch:hover {
+  background: var(--re-base);
+}
+.re-blank .re-units {
+  margin-left: 0;
+}
+.re-blank .re-draw .re-start-hint {
+  font:
+    530 14px "Inter Variable",
+    sans-serif;
+  stroke: var(--re-base);
+  stroke-width: 7;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+@media (max-width: 690px) {
+  .re-blank .re-header {
+    padding: 9px 12px;
+    gap: 9px;
+  }
+  .re-blank .re-header h2,
+  .re-blank .re-brand span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+  }
+  .re-blank .re-batch {
+    font-size: 12px;
+    padding: 0 9px;
+    gap: 5px;
+  }
+  .re-blank .re-brand img {
+    height: 28px;
+    width: 28px;
+  }
+  .re-blank .re-units button {
+    width: 33px;
+  }
+  .re-blank .re-header .re-tool {
+    width: 28px;
+  }
+}
+@media (max-width: 370px) {
+  .re-blank .re-batch svg {
+    display: none;
+  }
+  .re-blank .re-header {
+    gap: 5px;
+  }
+}
+
+@media (max-width: 690px) and (orientation: portrait) {
+  .re-blank .re-panel {
+    padding: 10px 14px 16px;
+    gap: 10px;
+  }
+  .re-blank .re-group {
+    padding-top: 10px;
+  }
+  .re-blank .re-field {
+    gap: 4px;
+  }
+  .re-blank .re-presets {
+    margin-top: 8px;
+  }
+  .re-blank .re-presets button {
+    padding: 6px 2px;
+    gap: 4px;
+  }
+}

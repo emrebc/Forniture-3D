@@ -43,6 +43,7 @@ interface Props {
   invalid: boolean;
   rooms: Room[];
   room: Room;
+  wallView?: { az: number; room: Room };
   all: boolean;
   plan: boolean;
   sel?: string;
@@ -88,6 +89,7 @@ export function Workspace({
   invalid,
   rooms,
   room,
+  wallView,
   all,
   plan,
   sel,
@@ -212,6 +214,13 @@ export function Workspace({
     moveTo(undefined);
     drag.current = null;
   }, [focus, plan]);
+  // After adding a detail, face the edited wall on the next 3D view.
+  useLayoutEffect(() => {
+    if (wallView?.room === room && !all && !plan) {
+      view({ ...home, az: wallView.az });
+      toggle(true);
+    }
+  }, [wallView, plan, focus]);
   useEffect(() => {
     setRuler([]);
   }, [tool]);

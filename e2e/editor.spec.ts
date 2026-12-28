@@ -11,6 +11,11 @@ const active = (p: Page) =>
   );
 const btn = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
+async function sample(p: Page) {
+  await btn(p, "Proje aç").click();
+  await btn(p, "Örnek evi aç").click();
+  await p.getByTestId("scene").waitFor();
+}
 const enter = async (p: Page, label: string, value: string) => {
   const input = p.getByLabel(label, { exact: true }).first();
   await input.fill(value);
@@ -20,8 +25,9 @@ test("Ölçü hatalarını engeller, projeyi saklar ve dışa aktarılan dosyay�
   page: p,
 }, info) => {
   await p.goto("/");
-  await btn(p, "Yeni proje").click();
-  await p.getByLabel("Oda sayısı").selectOption("3");
+  await btn(p, "Projeni oluştur").click();
+  await btn(p, "Oda sayısıyla başla").click();
+  await p.getByRole("combobox", { name: "Oda sayısı" }).selectOption("3");
   await enter(p, "Genişlik", "-75");
   await expect(btn(p, "Projeyi oluştur")).toBeDisabled();
   await enter(p, "Genişlik", "520,5");
@@ -55,14 +61,16 @@ test("Ölçü hatalarını engeller, projeyi saklar ve dışa aktarılan dosyay�
   await p.locator("input[type=file]").setInputFiles(file);
   await expect.poll(() => active(p)).toEqual(after);
   await p.reload();
-  await p.waitForSelector("canvas");
+  await btn(p, "Proje aç").click();
+  await p.locator(".saved-list button").first().click();
+  await p.getByTestId("scene").waitFor();
   expect(await active(p)).toEqual(after);
 });
 test("Katıya temas eden veya sınırı aşan kanepe kaydedilmez", async ({
   page: p,
 }) => {
   await p.goto("/");
-  await p.waitForSelector("canvas");
+  await sample(p);
   const before = await active(p);
   await btn(p, "Eşyalar").click();
   await p.locator(".room-row").filter({ hasText: "Üçlü kanepe" }).click();
@@ -79,7 +87,8 @@ test("Yerleştirilen masa 2B planda sürüklenir ve taşma halinde son geçerli 
   page: p,
 }) => {
   await p.goto("/");
-  await btn(p, "Yeni proje").click();
+  await btn(p, "Projeni oluştur").click();
+  await btn(p, "Oda sayısıyla başla").click();
   await btn(p, "Projeyi oluştur").click();
   await btn(p, "Mobilya").click();
   await p.locator(".product").filter({ hasText: "Orta sehpa" }).click();
@@ -113,7 +122,7 @@ test.describe("Dokunmatik ekran", () => {
     page: p,
   }) => {
     await p.goto("/");
-    await p.waitForSelector("canvas");
+    await sample(p);
     const prev = await active(p);
     await p.touchscreen.tap(219, 403);
     await expect(p.locator(".details")).toBeVisible();
@@ -141,7 +150,8 @@ test("Dolu bir odaya çift dokunulduğunda odanın içine girilir", async ({
     viewport: { width: 390, height: 844 },
   });
   try {
-    await p.goto("http://localhost:5182/");
+    await p.goto(test.info().project.use.baseURL!);
+    await sample(p);
     await btn(p, "Oda seç").tap();
     await btn(p, "Tüm ev").tap();
     await p.locator(".modes button").first().tap();

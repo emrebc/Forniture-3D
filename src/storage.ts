@@ -1,4 +1,3 @@
-import { sample, uid } from "./catalog";
 import type { Project } from "./types";
 import { parseProject } from "./validation";
 const prefix = "forma.project.",
@@ -7,13 +6,6 @@ export function load(id: string) {
   const data = localStorage.getItem(prefix + id);
   if (!data) throw Error("Proje bulunamadı.");
   return parseProject(data);
-}
-export function current() {
-  try {
-    const id = localStorage.getItem(activeKey);
-    if (id) return { id, project: load(id) };
-  } catch {}
-  return { id: uid(), project: sample() };
 }
 export function save(id: string, p: Project) {
   localStorage.setItem(prefix + id, JSON.stringify(p));
@@ -31,6 +23,10 @@ export function files() {
         } catch {}
     }
   } catch {}
+  try {
+    const id = localStorage.getItem(activeKey);
+    all.sort((a, b) => Number(b.id === id) - Number(a.id === id));
+  } catch {}
   return all;
 }
 export function download(filename: string, url: string) {
@@ -39,4 +35,38 @@ export function download(filename: string, url: string) {
   a.href = url;
   a.click();
   if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export function recallView(id: string, project: Project, fresh = false) {
+  const fallback = {
+    plan: fresh,
+    all: fresh && project.rooms.length > 1,
+    focus: project.rooms[0].id,
+  };
+  try {
+    const raw = localStorage.getItem("forma.view." + id);
+    if (raw && !fresh) {
+      const { plan, all, focus } = JSON.parse(raw);
+      if (
+        typeof plan === "boolean" &&
+        typeof all === "boolean" &&
+        project.rooms.some((r) => r.id === focus)
+      )
+        return { plan, all, focus: focus as string };
+    }
+  } catch {}
+  return fallback;
+}
+export function rememberView(
+  id: string,
+  plan: boolean,
+  all: boolean,
+  focus: string,
+) {
+  try {
+    localStorage.setItem(
+      "forma.view." + id,
+      JSON.stringify({ plan, all, focus }),
+    );
+  } catch {}
 }

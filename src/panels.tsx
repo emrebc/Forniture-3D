@@ -18,6 +18,7 @@ import {
   Move,
   House,
   PencilRuler,
+  PanelsTopLeft,
   LayoutGrid,
   ScanSearch,
   PanelLeftClose,
@@ -48,11 +49,13 @@ export function Catalog({
   build,
   start,
   editor,
+  detail,
   close,
 }: {
   build: boolean;
   start: (k: Kind) => void;
   editor: () => void;
+  detail: () => void;
   close: () => void;
 }) {
   const [cat, setCat] = useState(0),
@@ -92,9 +95,14 @@ export function Catalog({
         <Icon icon={PanelLeftClose} label="Paneli kapat" action={close} />
       </div>
       {build ? (
-        <button className="outline wide" onClick={editor}>
-          <PencilRuler /> Duvarları çiz ve düzenle
-        </button>
+        <div className="structure-tools">
+          <button className="primary" onClick={detail}>
+            <PanelsTopLeft /> Kiriş ve duvar detayı
+          </button>
+          <button className="outline" onClick={editor}>
+            <PencilRuler /> Duvarları çiz ve düzenle
+          </button>
+        </div>
       ) : (
         <label className="search">
           <Search />
@@ -180,7 +188,7 @@ export function Catalog({
                 <Plus />
               </span>
             </div>
-            <strong>{p.name}</strong>
+            <strong>{p.kind === "beam" ? "Serbest kiriş" : p.name}</strong>
             <small>
               {p.w} × {p.d} cm
             </small>
@@ -284,13 +292,25 @@ export function Details({
               {(["w", "d", "h"] as const).map((key, j) => (
                 <Field
                   key={key}
-                  label={["Genişlik", "Derinlik", "Yükseklik"][j]}
+                  label={
+                    (i.kind === "beam"
+                      ? ["Uzunluk", "Derinlik", "Yükseklik"]
+                      : ["Genişlik", "Derinlik", "Yükseklik"])[j]
+                  }
                   value={i[key]}
                   unit=""
                   onChange={(n) => change({ [key]: n })}
                 />
               ))}
             </div>
+            {i.kind === "beam" && (
+              <p className="description">
+                Kiriş altı net yükseklik {fmt(i.base)} cm.{" "}
+                {Math.abs(i.base + i.h - r.height) < 1e-6
+                  ? "Tavandan " + fmt(i.h) + " cm sarkıyor."
+                  : ""}
+              </p>
+            )}
             {i.doors > 0 && (
               <div className="fields">
                 <Field
@@ -445,6 +465,7 @@ export function Rooms({
   all,
   pick,
   edit,
+  detail,
   add,
   remove,
   update,
@@ -455,6 +476,7 @@ export function Rooms({
   all: boolean;
   pick: (r?: Room) => void;
   edit: (r: Room) => void;
+  detail: () => void;
   add: () => void;
   remove: () => void;
   update: (r: Room) => void;
@@ -519,6 +541,9 @@ export function Rooms({
         <PencilRuler />
         Odayı çiz ve düzenle
       </button>
+      <button className="outline wide" onClick={detail}>
+        <PanelsTopLeft /> Kiriş ve duvar detayı
+      </button>
       <div className="row subtitle">
         <h3>Evdeki konumu</h3>
       </div>
@@ -549,18 +574,23 @@ export function Rooms({
   );
 }
 export function NewProject({
+  initialName = "",
+  firstName = "Salon",
   close,
   create,
 }: {
   close: () => void;
+  initialName?: string;
+  firstName?: string;
   create: (p: Project) => void;
 }) {
   const [invalid, report] = useState<string[]>([]);
   const [n, count] = useState(1),
-    [name, setName] = useState("Yeni evim");
+    [name, setName] = useState(initialName || "Yeni evim");
   const [rows, setRows] = useState(() =>
     Array.from({ length: 30 }, (_, j) => ({
-      name: ["Salon", "Yatak odası", "Mutfak", "Banyo"][j] || "Oda " + (j + 1),
+      name:
+        [firstName, "Yatak odası", "Mutfak", "Banyo"][j] || "Oda " + (j + 1),
       w: j === 0 ? 500 : 400,
       d: 400,
     })),
@@ -586,7 +616,7 @@ export function NewProject({
     create({ name: name.trim() || "Yeni evim", rooms });
   }
   return (
-    <Dialog close={close} title="Yeni proje">
+    <Dialog close={close} title="Oda sayısı ve ölçüler">
       <p className="description">
         Odaları santimetreyle tanımlayın. Girinti ve çıkıntıları “Odayı çiz ve
         düzenle” ile ekleyebilirsiniz.
@@ -604,6 +634,7 @@ export function NewProject({
         <label className="field">
           Oda sayısı
           <select
+            aria-label="Oda sayısı"
             className="plain"
             value={n}
             onChange={(e) => count(+e.target.value)}
@@ -649,7 +680,8 @@ export function NewProject({
         </div>
       </Validation.Provider>
       <p className="description">
-        Mevcut proje bu tarayıcıdaki proje listesinde kalır.
+        Odalar boş oluşturulur. Varsa kaydedilmemiş ilk oda çiziminin yerine bu
+        ölçüler kullanılır.
       </p>
       <div className="row dialog-actions">
         <button className="outline" onClick={close}>

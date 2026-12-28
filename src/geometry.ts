@@ -338,12 +338,18 @@ type Wall = {
   next: Point;
 };
 
-function walls(r: Room): Wall[] {
-  // A dimension helper point on a straight line must not split a wall.
-  const pts = r.points.filter(
+// A vertex on a straight run is not a corner. Handle runs that cross the
+// starting point too. Preserve the first drawn direction for wall numbering.
+export function continuousWalls(points: Point[]) {
+  const pts = points.filter(
     (p, k, all) =>
       !onSegment(p, all[(k + all.length - 1) % all.length], next(all, k)),
   );
+  if (pts.length && points[0] !== pts[0]) pts.unshift(pts.pop()!);
+  return pts;
+}
+function walls(r: Room): Wall[] {
+  const pts = continuousWalls(r.points);
   if (signedArea(pts) < 0) pts.reverse();
   return pts.map((start, k) => {
     const end = next(pts, k);
@@ -396,12 +402,38 @@ export function snapToWall(i: Item, r: Room): Item {
   if (!isWall(i.kind)) return i;
   return wallCandidates(i, r)[0]?.candidate ?? i;
 }
-function flush(i: Item, r: Room) {
+export function flush(i: Item, r: Room) {
   const [a, b] = footprint(i);
   return walls(r).some(({ start, u, len }) => {
     const end = add(start, mul(u, len));
     return onSegment(a, start, end) && onSegment(b, start, end);
   });
+}
+
+// Keep a ceiling beam on the ceiling when the user edits the room height.
+// A deliberately lowered or locked item retains its absolute placement.
+export function refitItem(item: Item, room: Room, changed: Room): Item {
+  if (item.locked) return item;
+  if (item.kind === "beam" && Math.abs(item.base + item.h - room.height) < EPS)
+    return { ...item, base: changed.height - item.h };
+  return snapToWall(item, changed);
+}
+
+export function changeItem(item: Item, patch: Partial<Item>, room: Room): Item {
+  let next = snapToWall({ ...item, ...patch }, room);
+  next.angle = ((next.angle % 360) + 360) % 360;
+  if (item.kind === "beam") {
+    if (patch.h !== undefined) next.base = Math.max(0, room.height - next.h);
+    // On a wall edge, the depth is measured into the room. Keep the back
+    // face fixed and clamp a length change at the wall endpoints.
+    if ((patch.d !== undefined || patch.w !== undefined) && flush(item, room)) {
+      const wall = wallCandidates(item, room).find(
+        (c) => c.distance < EPS,
+      )?.wall;
+      if (wall) next = alongWall(next, wall);
+    }
+  }
+  return next;
 }
 
 function sizeError(i: Item, r: Room) {
@@ -427,7 +459,31 @@ export function placementError(i: Item, r: Room): string | null {
     : within(footprint(i), r.points);
   if (!fits) return "Eşya oda sınırını aşıyor.";
   const hit = r.items.find((other) => other.id !== i.id && collides(i, other));
-  return hit ? `${hit.name} ile temas ediyor.` : null;
+  if (!hit) return null;
+  if (i.kind === "beam" && hit.kind === "beam")
+    return "Diğer kirişle temas ediyor. Arada boşluk bırakın.";
+  if (i.kind === "beam" || hit.kind === "beam") {
+    const beam = i.kind === "beam" ? i : hit,
+      other = i === beam ? hit : i;
+    const cm = (n: number) =>
+      n.toLocaleString("tr-TR", { maximumFractionDigits: 3 }) + " cm";
+    if (other.base <= beam.base) {
+      const top = cm(other.base + overallHeight(other));
+      return i === beam
+        ? hit.name +
+            " ile temas ediyor. Kiriş altı " +
+            cm(beam.base) +
+            ", eşyanın üst noktası " +
+            top +
+            "."
+        : "Kiriş ile temas ediyor. Kiriş altı " +
+            cm(beam.base) +
+            ", eşyanın üst noktası " +
+            top +
+            ".";
+    }
+  }
+  return hit.name + " ile temas ediyor.";
 }
 
 export function roomError(r: Room, rooms: Room[]): string | null {

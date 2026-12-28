@@ -37,8 +37,11 @@ import {
   isWall,
   placementError,
   polygonError,
-  snapToWall,
+  refitItem,
+  continuousWalls,
+  roomError,
 } from "./geometry";
+import { Dialog } from "./common";
 import { projectLimits } from "./validation";
 import type { Point, Room } from "./types";
 import {
@@ -55,10 +58,17 @@ import {
   stretch,
 } from "./drawing";
 import type { Frame, Notch } from "./drawing";
+import { logo } from "./assets";
 import "./room-editor.css";
 
 type EditorProps = {
   room: Room;
+  neighbors?: Room[];
+  setup?: {
+    name: string;
+    rename: (name: string) => void;
+    openBatch: (roomName: string) => void;
+  };
   onClose: () => void;
   onSave: (room: Room) => string | null;
 };
@@ -265,17 +275,24 @@ function previewLabels(
   return labels;
 }
 
-export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
+export default function RoomEditor({
+  room,
+  neighbors,
+  onClose,
+  onSave,
+  setup,
+}: EditorProps) {
   const dialog = useRef<HTMLDialogElement>(null),
     svg = useRef<SVGSVGElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const unique = useId().replaceAll(":", "");
   const [name, setName] = useState(room.name);
+  const [discard, setDiscard] = useState(false);
   const [unit, setUnit] = useState<Unit>("cm");
   const [sketch, setSketch] = useState<Sketch>({
     points: room.points,
     height: room.height,
-    open: false,
+    open: room.points.length === 0,
   });
   const [past, setPast] = useState<Sketch[]>([]),
     [future, setFuture] = useState<Sketch[]>([]);
@@ -304,18 +321,22 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
     ? null
     : overhang
       ? "Uzaklık ve genişliğin toplamı duvarı aşıyor."
-      : limits(vertices) || polygonError(vertices);
+      : limits(vertices) ||
+        (neighbors
+          ? roomError({ ...room, points: vertices, items: [] }, neighbors)
+          : polygonError(vertices));
   const { collisions, furniture } = useMemo(() => {
     const invalid = new Map<string, string>();
     if (open || problem) return { collisions: invalid, furniture: room.items };
     const changed = { ...room, height, points: vertices };
-    const items = room.items.map((item) => snapToWall(item, changed));
-    // Only the wall-mounted items can change position during an outline edit.
-    const walls = items.filter((item) => isWall(item.kind));
+    const items = room.items.map((item) => refitItem(item, room, changed));
+    const moves = (item: Room["items"][number]) =>
+      isWall(item.kind) || item.kind === "beam";
+    const walls = items.filter(moves);
     for (const item of items) {
       const why = placementError(item, {
         ...changed,
-        items: isWall(item.kind) ? items : walls,
+        items: moves(item) ? items : walls,
       });
       if (why) invalid.set(item.id, item.name + " — " + why);
     }
@@ -375,7 +396,7 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
   }, []);
   useEffect(() => {
     const p = panel.current;
-    if (p) p.scrollTop = open ? p.scrollHeight : 0;
+    if (p) p.scrollTop = open && !setup ? p.scrollHeight : 0;
   }, [open, !!notch]);
 
   function update(change: Partial<Sketch>, reset = false) {
@@ -407,7 +428,7 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
       setError(err);
       return;
     }
-    update({ points: result, open: false }, true);
+    update({ points: continuousWalls(result), open: false }, true);
   }
   function append(q: Point, chain = points) {
     if (chain.length >= 3 && distance(q, chain[0]) < 1e-5)
@@ -448,13 +469,19 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
     setError(null);
   }
   function save() {
-    if (problem) return;
+    if (problem || collisions.size) return;
     if (notch) return update({ points: vertices }, true);
     if (!name.trim() || /[\u0000-\u001F\u007F]/.test(name)) {
       setError("Odaya geçerli bir ad verin.");
       return;
     }
-    const err = onSave({ ...room, name: name.trim(), points, height });
+    const err = onSave({
+      ...room,
+      name: name.trim(),
+      points,
+      height,
+      items: furniture,
+    });
     setError(err);
   }
   function choose(target: Target) {
@@ -578,6 +605,25 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
     );
   }
 
+  const dirty =
+    !!setup &&
+    (count > 0 ||
+      name !== room.name ||
+      height !== room.height ||
+      !!setup.name.trim());
+  function requestClose() {
+    if (dirty) setDiscard(true);
+    else onClose();
+  }
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const closing = closeCorners(points, lock);
   const canClose = count >= 3;
   const hint = notch
@@ -588,19 +634,21 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
         : canClose
           ? "Yeni bir köşe ekleyin veya ilk noktaya dokunarak odayı kapatın."
           : "Bir sonraki köşeyi seçin veya uzunluk ve yön girin."
-      : selection.kind === "vertex"
-        ? "Köşeyi sürükleyin. Açılı duvarlar için dik açı kilidini kapatın."
-        : "Duvarları veya köşeleri sürükleyin. Ölçüyü değiştirmek için duvarı seçin.";
+      : setup && selection.kind === "wall"
+        ? "Girinti ve çıkıntı için duvarı seçin. Kirişi proje oluştuktan sonra Yapı bölümünden ekleyin."
+        : selection.kind === "vertex"
+          ? "Köşeyi sürükleyin. Açılı duvarlar için dik açı kilidini kapatın."
+          : "Duvarları veya köşeleri sürükleyin. Ölçüyü değiştirmek için duvarı seçin.";
 
-  return createPortal(
+  const editor = createPortal(
     <dialog
-      className="re-dialog"
+      className={setup ? "re-dialog re-blank" : "re-dialog"}
       ref={dialog}
       aria-labelledby={unique + "title"}
       onCancel={(e) => {
         e.preventDefault();
         if (notch) setNotch(null);
-        else onClose();
+        else requestClose();
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -656,12 +704,34 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
         }}
       >
         <header className="re-header">
-          <span className="re-icon">
-            <PencilRuler size={20} />
-          </span>
+          {setup ? (
+            <button
+              className="re-brand"
+              type="button"
+              aria-label="Geri dön"
+              onClick={requestClose}
+            >
+              <img src={logo} alt="" />
+              <span>Forma</span>
+            </button>
+          ) : (
+            <span className="re-icon">
+              <PencilRuler size={20} />
+            </span>
+          )}
           <h2 id={unique + "title"} tabIndex={-1}>
-            Oda planı
+            {setup ? "Yeni proje" : "Oda planı"}
           </h2>
+          {setup && (
+            <button
+              type="button"
+              className="re-batch"
+              onClick={() => setup.openBatch(name)}
+            >
+              <Grid2X2 size={17} />
+              <span>Oda sayısıyla başla</span>
+            </button>
+          )}
           <div className="re-units">
             {(["cm", "m"] as const).map((u) => (
               <button
@@ -679,7 +749,7 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
             className="re-tool"
             title="Kapat"
             aria-label="Kapat"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <X size={19} />
           </button>
@@ -688,6 +758,26 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
           <div ref={panel} className="re-panel">
             {!notch && (
               <>
+                {setup && (
+                  <label className="re-field">
+                    <span>Proje adı</span>
+                    <span className="re-input">
+                      <input
+                        maxLength={80}
+                        aria-label="Proje adı"
+                        placeholder="Yeni evim"
+                        value={setup.name}
+                        onChange={(e) => setup.rename(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.currentTarget.blur();
+                          }
+                        }}
+                      />
+                    </span>
+                  </label>
+                )}
                 <div className="re-pair re-name">
                   <label className="re-field">
                     <span>Oda adı</span>
@@ -746,7 +836,7 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
                       onClick={() => selectPreset("free")}
                     >
                       <SquareDashed size={22} />
-                      {!shape ? "Baştan çiz" : "Elle çiz"}
+                      {!shape && points.length ? "Baştan çiz" : "Elle çiz"}
                     </button>
                   </div>
                 </div>
@@ -997,7 +1087,7 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
                   {active + 1}. duvar · {number(wallLength, unit)} {unit}
                 </h3>
                 <div className="re-presets re-two">
-                  {["Girinti", "Çıkıntı"].map((v, i) => (
+                  {["Çıkıntı", "Girinti"].map((v, i) => (
                     <button
                       type="button"
                       key={v}
@@ -1039,6 +1129,9 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
                   />
                 </div>
                 <p className="re-help">
+                  {notch.inward
+                    ? "Çıkıntı odanın içine taşar ve zemin alanını azaltır."
+                    : "Girinti duvarı geriye alır ve zemin alanını büyütür."}{" "}
                   Köşeden başlatmak için uzaklığı 0 yapın. Uyguladıktan sonra
                   diğer duvarları da düzenleyebilirsiniz.
                 </p>
@@ -1158,6 +1251,19 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
                 height="100%"
                 fill={"url(#" + unique + "coarse)"}
               />
+              {setup && open && count === 0 && !cursor && (
+                <g pointerEvents="none">
+                  <text
+                    className="re-start-hint"
+                    x="50%"
+                    y="50%"
+                    dy="4"
+                    fill="#74756e"
+                  >
+                    İlk köşeyi çizmek için dokun
+                  </text>
+                </g>
+              )}
               {notch && (
                 <polygon
                   points={lines(points.map(screen))}
@@ -1407,7 +1513,7 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
             type="button"
             onClick={() => {
               if (notch) setNotch(null);
-              else onClose();
+              else requestClose();
             }}
           >
             {notch ? "Geri dön" : "Vazgeç"}
@@ -1415,14 +1521,44 @@ export default function RoomEditor({ room, onClose, onSave }: EditorProps) {
           <button
             className="re-action re-primary"
             type="submit"
-            disabled={!!problem || (open && !canClose)}
+            disabled={!!problem || collisions.size > 0 || (open && !canClose)}
           >
             <Check size={17} />
-            {open ? "Odayı kapat" : notch ? "Uygula" : "Odayı kaydet"}
+            {open
+              ? "Odayı kapat"
+              : notch
+                ? "Uygula"
+                : setup
+                  ? "Projeyi oluştur"
+                  : "Odayı kaydet"}
           </button>
         </footer>
       </form>
     </dialog>,
     document.body,
+  );
+  return (
+    <>
+      {editor}
+      {discard && (
+        <Dialog
+          title="Çizimden vazgeçilsin mi?"
+          close={() => setDiscard(false)}
+        >
+          <p>
+            Bu projeyi henüz oluşturmadın. Çıkarsan girdiğin ölçüler ve çizim
+            silinecek.
+          </p>
+          <div className="dialog-actions row">
+            <button className="outline" onClick={() => setDiscard(false)}>
+              Çizime dön
+            </button>
+            <button className="outline danger" onClick={onClose}>
+              Çizimi sil
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }

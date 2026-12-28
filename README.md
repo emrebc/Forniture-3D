@@ -2,7 +2,7 @@
 
 Kendi ölçülerinizle oda çizin, eşyalarınızı yerleştirin ve aynı evi 2B planda veya 3B olarak inceleyin. Arayüz Türkçe. Projeler tarayıcıda saklanır.
 
-![Forma’da ölçülü salon ve mobilya kataloğu](docs/salon.png)
+![Forma karşılama ekranı ve döndürülebilen örnek salon](docs/acilis.png)
 
 ## Çalıştırma
 
@@ -17,16 +17,30 @@ Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL
 
 ## İlk plan
 
-1. **Yeni proje** ile oda sayısını seçin. Adları, genişlikleri ve derinlikleri santimetre cinsinden girin. Başlangıçta odalar yan yana dizilir.
-2. **Odalar → Odayı çiz ve düzenle** ile dikdörtgen, L plan veya elle çizimi seçin. Çizerken duvar uzunluklarını metre ya da santimetreyle girebilirsiniz. Bir duvara tıklayıp köşeye uzaklığı, genişliği ve derinliği yazarak girinti veya çıkıntı açın.
+1. Karşılama sayfasında örnek salonu sürükleyerek döndürün. Klavyeyle yön tuşlarını kullanabilir, çift tıklayarak veya Home tuşuyla başlangıç açısına dönebilirsiniz. Demo tarayıcıya proje kaydetmez.
+2. **Projeni oluştur** boş bir çizim alanı açar. İlk köşeyi işaretleyin veya duvar uzunluğunu girip bir yön seçin. **Odayı kapat** ile planı tamamlayın. Alternatif olarak **Oda sayısıyla başla** ile her odaya ad, genişlik ve derinlik girin. Odalar boş oluşturulur.
 3. **Odalar → Odaları planda taşı** ile odaları birbirine yaklaştırın. Kenarlar hizalanır. Alt tuşu otomatik hizalamayı geçici olarak kapatır. Kesin yerleşim için X ve Y değerlerini düzenleyin.
 4. **Yapı** bölümünden kapı, pencere, kolon ve kiriş ekleyin. Duvara bağlı parçalar en yakın uygun duvara yaslanır. **Mobilya** bölümünde karta tıklayıp en, derinlik ve yüksekliği değiştirin. Dolaplarda kapak sayısını, mutfakta tezgâh rengini de seçebilirsiniz.
 5. **Yerleştir** ile onaylayın. Bilgisayarda kartları sürükleyerek doğrudan yerleştirebilirsiniz. Telefonda **Planda taşı** ile paneli kapatıp konumu ayarlayın. Taşırken kırmızı görünüm temas veya taşma olduğunu belirtir. Geçersiz konum kaydedilmez.
 6. Sol üstteki oda seçiciden **Tüm ev** görünümüne geçin. Boş alanda sürükleyerek döndürün. Pusula tam üstten görünümü, yanındaki oklar 45 derecelik dönüşleri sağlar. Göz simgesi duvarları gizler.
 
+![Ölçülü salon ve mobilya kataloğu](docs/salon.png)
+
+## Salonda kiriş, girinti ve çıkıntı
+
+**Odalar → Odayı çiz ve düzenle** ile duvarları metre veya santimetre cinsinden düzenleyebilirsiniz. İlk çizimde bir duvara dokunarak girinti veya çıkıntı ekleyebilirsiniz.
+
+Odayı oluşturduktan sonra **Yapı → Kiriş ve duvar detayı** bölümünü açın. Plandaki duvar numarasına dokunun veya listeden duvarı seçin. A köşesinden uzaklığı, uzunluğu ve derinliği girin. **Tüm duvar** seçili duvarın tamamını kullanır.
+
+- **Tavan kirişi** için tavandan sarkmayı girin. Örneğin 270 cm’lik bir odada 40 cm sarkma, kirişin altında 230 cm boşluk bırakır. Altındaki 229,9 cm yüksekliğinde bir gardırop sığar. 230 cm’lik gardırop kirişe değeceği için kaydedilemez. Kiriş taban alanını değiştirmez.
+- **Duvar çıkıntısı** oda içine doğru uzanır ve kullanılabilir alanı azaltır. **Duvar girintisi** dışa doğru bir niş açarak alanı artırır. İkisi de zeminden tavana uzanır. Önizlemede yeni alanı ve diğer odalarla olası çakışmaları kontrol edin.
+- **Serbest kiriş** kartını kullanarak duvardan bağımsız kiriş yerleştirebilirsiniz. Kirişe veya **Eşyalar** listesindeki adına dokunarak ölçülerini değiştirebilirsiniz.
+
+![Numaralı duvarlar, kiriş kesiti ve net yükseklik](docs/kiris.png)
+
 ## Kayıt ve paylaşım
 
-Proje adından önceki kayıtları açabilir, adları değiştirebilir ve örnek eve dönebilirsiniz. **Dışa aktar → Proje dosyası** onaylanmış yerleşimleri JSON olarak kaydeder. **Dosyadan aç** ile aynı dosyayı farklı bir cihaza aktarmak mümkündür. PNG çıktısı o andaki kamera açısını, ölçüleri ve onaylanan eşyaları içerir.
+Karşılama sayfasında **Proje aç** ile kayıtlı planı, JSON dosyasını veya örnek evi açın. Kayıtlı plan son seçilen oda ve 2B ya da 3B görünümle açılır. Editörde sol üstteki Forma logosu karşılama sayfasına döner. **Dışa aktar → Proje dosyası** onaylanmış yerleşimleri JSON olarak kaydeder. **Dosyadan aç** ile aynı dosyayı farklı bir cihaza aktarmak mümkündür. PNG çıktısı o andaki kamera açısını, ölçüleri ve onaylanan eşyaları içerir.
 
 Kayıtlar tarayıcı ve adres bazındadır. Tarayıcı verileri silindiğinde, özel oturum kapandığında veya tek dosya taşındığında yerel kayıtlar kaybolabilir. Önemli projeleri JSON olarak yedekleyin. Bir sunucu hesabı veya bulut eşitlemesi yoktur.
 
@@ -63,6 +77,8 @@ npm run portable
 
 Yerel uçtan uca testler Chrome kullanır. Chrome bulunmuyorsa `npx playwright install chromium` ardından `CI=1 npm run e2e` çalıştırın. Test sunucusu 5182 portunu kullanır. Kataloğun küçük resimlerini yenilemek için `npm run dev -- --port 5182` çalışırken başka bir terminalde `npm run thumbnails` kullanın.
 
+- `src/Welcome.tsx` ve `src/BlankProject.tsx` açılış ekranını ve boş proje akışını yönetir.
+- `src/WallDetail.tsx` ve `src/wallMath.ts` ölçülü kiriş ve duvar düzenlemelerini içerir.
 - `src/geometry.ts` oda sınırlarını, teması, boş konum aramasını ve duvar hizalamasını yönetir.
 - `src/RoomEditor.tsx` ve `src/drawing.ts` duvar çizimi ve ölçü düzenlemeyi içerir.
 - `src/catalog.ts`, `src/models.ts` ve `src/models/` ürün türlerini ve parametrik model üretimini içerir.

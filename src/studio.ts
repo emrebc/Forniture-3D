@@ -1,5 +1,5 @@
 import * as T from "three";
-import { bounds, footprint, inside, isWall } from "./geometry";
+import { bounds, footprint, inside, isWall, flush } from "./geometry";
 import type { Item, Point, Room } from "./types";
 import { edges, world, lights, remove, roomShape, rad } from "./interior";
 import { meters, fmt } from "./catalog";
@@ -15,6 +15,7 @@ export type View = {
 };
 export const home: View = { zoom: 1, az: 34, elev: 35, dx: 0, dy: 0 };
 export type Frame = {
+  compactPreview?: boolean;
   fixed?: Room[];
   rooms: Room[];
   plan: boolean;
@@ -182,9 +183,10 @@ export class Studio {
       }
     const ext = bounds(projected);
     const compact = w < 540,
-      pad = compact ? 39 : 67,
-      padY =
-        h < 510
+      pad = f.compactPreview ? 12 : compact ? 39 : 67,
+      padY = f.compactPreview
+        ? 32
+        : h < 510
           ? 112
           : compact
             ? 174
@@ -275,7 +277,7 @@ export class Studio {
           );
           obj.rotation.y = -rad(i.angle);
           const cut =
-            isWall(i.kind) &&
+            (isWall(i.kind) || (i.kind === "beam" && !top && flush(i, r))) &&
             (top ||
               -Math.sin(rad(i.angle)) * vx + Math.cos(rad(i.angle)) * vy <
                 0.01);
@@ -290,7 +292,8 @@ export class Studio {
               }
             });
           }
-          if (!obj.visible) this.floorMark(i, r, false, false, true);
+          if (!obj.visible && !f.compactPreview)
+            this.floorMark(i, r, false, false, true);
         } else this.symbol(i, r);
         if (active) marks.push(() => this.floorMark(i, r, err, true, false));
       }
@@ -399,7 +402,11 @@ export class Studio {
     const g = this.g;
     const labels: (() => void)[] = [];
     const segments = edges(pts);
-    for (const [idx, { p, q, nx, ny, len }] of segments.entries()) {
+    // Resolve the long runs first. A recess can have several dimension
+    // strings competing for the same corner, particularly on a small plan.
+    const labelsAt: { x: number; y: number; rx: number; ry: number }[] = [];
+    const order = [...segments.entries()].sort((a, b) => b[1].len - a[1].len);
+    for (const [idx, { p, q, nx, ny, len }] of order) {
       if (!plan && nx * vx + ny * vy <= 0.02) continue;
       const a = this.project(p),
         b = this.project(q);
@@ -422,12 +429,6 @@ export class Studio {
             : plan
               ? 30
               : 36;
-      g.save();
-      g.strokeStyle = "#858584";
-      g.lineWidth = 1;
-      line(g, offset(a, space), offset(b, space));
-      for (const end of [a, b])
-        line(g, offset(end, space - 9), offset(end, space + 7));
       const angle = Math.atan2(dy, dx);
       const before = segments[(idx + segments.length - 1) % segments.length].p,
         after = segments[(idx + 1) % segments.length].q;
@@ -436,14 +437,49 @@ export class Studio {
       const slide =
         (Number(innerStart) - Number(innerEnd)) *
         Math.min(L * 0.23, space * 0.63);
-      const pos = offset(
-        { x: (a.x + b.x) / 2 + dx * slide, y: (a.y + b.y) / 2 + dy * slide },
-        space,
-      );
+      const middle = {
+        x: (a.x + b.x) / 2 + dx * slide,
+        y: (a.y + b.y) / 2 + dy * slide,
+      };
+      const text = len < 100 ? fmt(len, 1) + " cm" : meters(len);
+      g.save();
+      g.font = '600 12px "Inter Variable", sans-serif';
+      const half = g.measureText(text).width / 2 + 8;
+      const rx = Math.abs(dx) * half + Math.abs(dy) * 11,
+        ry = Math.abs(dy) * half + Math.abs(dx) * 11;
+      const choices =
+        plan && L < 105 && innerStart !== innerEnd
+          ? [-22, space, space + 26, -48]
+          : [space, space + 26, -space, space + 52];
+      const distance = choices.find((t) => {
+        const c = offset(middle, t);
+        return (
+          c.x >= rx &&
+          c.x <= this.w - rx &&
+          c.y >= ry &&
+          c.y <= this.h - ry &&
+          labelsAt.every(
+            (d) =>
+              Math.abs(d.x - c.x) >= d.rx + rx + 3 ||
+              Math.abs(d.y - c.y) >= d.ry + ry + 3,
+          )
+        );
+      });
+      if (distance === undefined) {
+        g.restore();
+        continue;
+      }
+      const pos = offset(middle, distance);
+      labelsAt.push({ ...pos, rx, ry });
+      g.strokeStyle = "#858584";
+      g.lineWidth = 1;
+      line(g, offset(a, distance), offset(b, distance));
+      for (const end of [a, b])
+        line(g, offset(end, distance - 9), offset(end, distance + 7));
       labels.push(() =>
         this.label(
           pos,
-          meters(len),
+          text,
           angle > Math.PI / 2
             ? angle - Math.PI
             : angle < -Math.PI / 2
@@ -503,6 +539,35 @@ export class Studio {
       g,
       footprint(i).map((p) => this.project(add(p, r))),
     );
+    if (i.kind === "beam") {
+      // A dashed overhead footprint leaves the floor layout legible.
+      g.fillStyle = "#aa805233";
+      g.strokeStyle = "#86552c";
+      g.lineWidth = 1.6;
+      g.setLineDash([6, 3]);
+      g.fill();
+      g.stroke();
+      g.clip();
+      g.translate(center.x, center.y);
+      g.rotate(rad(i.angle) + (Math.cos(rad(i.angle)) < -0.001 ? Math.PI : 0));
+      const w = i.w * this.scale,
+        d = i.d * this.scale;
+      const text = "Kiriş · altı " + fmt(i.base) + " cm";
+      g.font = '600 11px "Inter Variable", sans-serif';
+      const tw = g.measureText(text).width;
+      if (d >= 20 && w >= tw + 14) {
+        g.fillStyle = "#fffaf0ea";
+        g.beginPath();
+        g.roundRect(-tw / 2 - 5, -9, tw + 10, 18, 4);
+        g.fill();
+        g.fillStyle = "#6b492b";
+        g.textBaseline = "middle";
+        g.textAlign = "center";
+        g.fillText(text, 0, 0.5);
+      }
+      g.restore();
+      return;
+    }
     g.fillStyle = i.color;
     g.strokeStyle = "#584536a0";
     g.lineWidth = 1.15;
@@ -626,7 +691,6 @@ export class Studio {
         block(0, d * 0.32, w, 0.35 * d);
         break;
       case "column":
-      case "beam":
         g.beginPath();
         g.moveTo(-w / 2, -d / 2);
         g.lineTo(w / 2, d / 2);

@@ -100,14 +100,44 @@ export const blankRoom = (
 });
 export const sample = (): Project => {
   const salon = blankRoom("Salon", 540, 420);
+  // Recessed sofa bay between two full-height wall projections.
+  salon.points = [
+    [0, 0],
+    [70, 0],
+    [70, 32],
+    [104, 32],
+    [104, -18],
+    [383, -18],
+    [383, 32],
+    [417, 32],
+    [417, 0],
+    [540, 0],
+    [540, 420],
+    [0, 420],
+  ].map(([x, y]) => ({ x, y }));
   salon.items = [
+    createItem("beam", 243.5, 7, {
+      w: 279,
+      d: 50,
+      h: 38,
+      base: 232,
+      color: "#ede3d3",
+    }),
     createItem("rug", 249, 207, { w: 343, d: 241, color: "#dccdb7" }),
     createItem("sofa", 242, 66, { w: 248, d: 98, color: "#d7c6af" }),
-    createItem("art", 243, 2.5, { w: 153, h: 89, base: 119 }),
-    createItem("plant", 56, 55, { w: 76, d: 76, h: 182, color: "#d5c4ae" }),
+    createItem("art", 243, -15.5, { w: 153, h: 89, base: 119 }),
+    createItem("plant", 52, 74, { w: 70, d: 70, h: 182, color: "#d5c4ae" }),
     createItem("window", 9, 236, { w: 253, h: 215, base: 31, angle: 270 }),
-    createItem("lamp", 404, 45, { w: 42, d: 42 }),
+    createItem("lamp", 404, 78, { w: 42, d: 42 }),
     createItem("door", 479, 5),
+    createItem("door", 55, 415, { angle: 180, w: 86, name: "Mutfak kapısı" }),
+    createItem("art", 537.5, 224, {
+      w: 127,
+      h: 86,
+      base: 117,
+      angle: 90,
+      color: "#63785d",
+    }),
     createItem("coffee", 252, 204, { w: 121, d: 66, decor: true }),
     createItem("armchair", 110, 247, {
       angle: 245,

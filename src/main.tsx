@@ -44,21 +44,32 @@ import {
   findSpot,
   isWall,
   snapToWall,
+  changeItem,
 } from "./geometry";
 import { world } from "./interior";
 import { parseProject, projectLimits } from "./validation";
-import { current, load, save, files, download } from "./storage";
+import {
+  load,
+  save,
+  files,
+  download,
+  rememberView,
+  recallView,
+} from "./storage";
 import { Colors, Dialog, Icon, Validation } from "./common";
 import { Workspace, sized } from "./Workspace";
 import type { Target, Tool } from "./Workspace";
-import { Catalog, Details, Rooms, NewProject, photo, titles } from "./panels";
+import { Catalog, Details, Rooms, photo, titles } from "./panels";
 import type { Panel } from "./panels";
 import RoomEditor from "./RoomEditor";
+import WallDetail from "./WallDetail";
+import BlankProject from "./BlankProject";
+import Welcome from "./Welcome";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
 import "./style.css";
 
-type Modal = "new" | "rename" | "remove" | "help" | null;
+type Modal = "wall" | "new" | "rename" | "remove" | "help" | null;
 type MenuName = "rooms" | "project" | "export" | null;
 const nav: [Panel, LucideIcon][] = [
   ["Odalar", House],
@@ -68,21 +79,48 @@ const nav: [Panel, LucideIcon][] = [
   ["Eşyalar", Layers3],
 ];
 const small = () => matchMedia("(max-width: 820px)").matches;
-function App() {
-  const [file, setFile] = useState(current),
+type Session = { id: string; project: Project; fresh: boolean };
+function uniqueName(p: Project) {
+  const existing = files().map((f) => f.name);
+  const title = p.name.slice(0, 74);
+  let name = p.name;
+  for (let j = 2; existing.includes(name); j++) name = title + " (" + j + ")";
+  return { ...p, name };
+}
+function Forma() {
+  const [session, launch] = useState<Session>();
+  const [creating, create] = useState(false);
+  function enter(project: Project, id: string, fresh = false) {
+    launch({ id, project, fresh });
+    create(false);
+  }
+  if (session) return <App initial={session} leave={() => launch(undefined)} />;
+  if (creating)
+    return (
+      <BlankProject
+        close={() => create(false)}
+        create={(p) => enter(uniqueName(p), uid(), true)}
+      />
+    );
+  return <Welcome start={() => create(true)} open={enter} />;
+}
+function App({ initial, leave }: { initial: Session; leave: () => void }) {
+  const [file, setFile] = useState<{ id: string; project: Project }>(initial),
     { id, project: p } = file;
   const [stored, setStored] = useState(true),
     [past, setPast] = useState<Project[]>([]),
     [future, setFuture] = useState<Project[]>([]);
-  const [focus, setFocus] = useState(p.rooms[0].id),
-    [all, setAll] = useState(false),
-    [plan, setPlan] = useState(false),
-    [tab, panel] = useState<Panel>("Mobilya"),
+  const [initialView] = useState(() => recallView(id, p, initial.fresh));
+  const [focus, setFocus] = useState(initialView.focus),
+    [all, setAll] = useState(initialView.all),
+    [plan, setPlan] = useState(initialView.plan),
+    [tab, panel] = useState<Panel>(initial.fresh ? "Odalar" : "Mobilya"),
     [open, show] = useState(!small());
   const [invalid, report] = useState<string[]>([]);
   const [sel, select] = useState<string>(),
     [draft, setDraft] = useState<Target>(),
     [tool, setTool] = useState<Tool>("select");
+  const [wallView, frameWall] = useState<{ az: number; room: Room }>();
   const [modal, dialog] = useState<Modal>(null),
     [menu, choose] = useState<MenuName>(null),
     [edit, editor] = useState<Room>();
@@ -114,6 +152,10 @@ function App() {
       fail("Yerel kayıt yapılamadı. Dosyanızı dışa aktarın.");
     }
   }, [p, id]);
+  useEffect(
+    () => rememberView(id, plan, all, room.id),
+    [id, plan, all, room.id],
+  );
   useEffect(() => {
     const close = (e: Event) => {
       if (!(e.target as Element).closest(".menu-root")) choose(null);
@@ -155,18 +197,14 @@ function App() {
   function project(next: Project, otherId = uid(), newFile = false) {
     say("");
     if (!stored) exportFile();
-    if (newFile) {
-      const existing = files().map((f) => f.name);
-      const title = next.name.slice(0, 74);
-      for (let j = 2; existing.includes(next.name); j++)
-        next = { ...next, name: title + " (" + j + ")" };
-    }
+    if (newFile) next = uniqueName(next);
     setFile({ id: otherId, project: next });
     setPast([]);
     setFuture([]);
-    setFocus(next.rooms[0].id);
-    setPlan(newFile);
-    setAll(newFile && next.rooms.length > 1);
+    const last = recallView(otherId, next, newFile);
+    setFocus(last.focus);
+    setPlan(last.plan);
+    setAll(last.all);
     cancel();
     dialog(null);
     setTool("select");
@@ -217,7 +255,7 @@ function App() {
     const exists = p.rooms.some((r) => r.id === value.id),
       b = bounds(value.points);
     const r = exists
-      ? { ...value, items: value.items.map((i) => snapToWall(i, value)) }
+      ? value
       : { ...value, x: value.x - b.minX, y: value.y - b.minY };
     const err = roomError(r, p.rooms);
     if (err) return err;
@@ -304,10 +342,7 @@ function App() {
   function change(patch: Partial<Item>) {
     if (!target) return;
     const { r, i } = target;
-    let next = snapToWall({ ...i, ...patch }, r);
-    next.angle = ((next.angle % 360) + 360) % 360;
-    if (i.kind === "beam" && patch.h !== undefined)
-      next.base = Math.max(0, r.height - next.h);
+    const next = changeItem(i, patch, r);
     if (draft || placementError(next, r)) setDraft({ r, i: next });
     else move(r, next);
   }
@@ -442,10 +477,18 @@ function App() {
     <div className="app">
       <header className="top">
         <div className="leftbar">
-          <div className="brand">
+          <button
+            className="brand"
+            title="Karşılama sayfası"
+            aria-label="Karşılama sayfası"
+            onClick={() => {
+              if (!stored) exportFile();
+              leave();
+            }}
+          >
             <img src={logo} alt="" />
             <span>Forma</span>
-          </div>
+          </button>
           <i />
           <div className="menu-root">
             <button
@@ -652,6 +695,7 @@ function App() {
               start={start}
               close={() => show(false)}
               editor={() => editor(room)}
+              detail={() => dialog("wall")}
             />
           </div>
           {target ? (
@@ -688,6 +732,7 @@ function App() {
                   all={all}
                   pick={switchRoom}
                   edit={editor}
+                  detail={() => dialog("wall")}
                   add={addRoom}
                   remove={() => dialog("remove")}
                   update={replace}
@@ -788,6 +833,7 @@ function App() {
         </aside>
         <Workspace
           rooms={p.rooms}
+          wallView={wallView}
           room={room}
           all={all}
           plan={plan}
@@ -872,12 +918,31 @@ function App() {
       {edit && (
         <RoomEditor
           room={edit}
+          neighbors={
+            p.rooms.some((r) => r.id === edit.id) ? p.rooms : undefined
+          }
           onClose={() => editor(undefined)}
           onSave={saveDrawing}
         />
       )}
+      {modal === "wall" && (
+        <WallDetail
+          room={room}
+          rooms={p.rooms}
+          onSave={(next, az) => {
+            const error = roomError(next, p.rooms);
+            if (error) return error;
+            if (!replace(next))
+              return "Duvar detayı kaydedilemedi. Ölçüleri kontrol edin.";
+            switchRoom(next);
+            frameWall({ az, room: next });
+            return null;
+          }}
+          onClose={() => dialog(null)}
+        />
+      )}
       {modal === "new" && (
-        <NewProject
+        <BlankProject
           close={() => dialog(null)}
           create={(next) => project(next, uid(), true)}
         />
@@ -937,10 +1002,10 @@ function App() {
         <Dialog title="Forma ile ilk adımlar" close={() => dialog(null)}>
           <div className="how">
             <p>
-              <b>1. Planınızı çizin</b>Yeni proje ile oda sayısını ve ölçüleri
-              girin. Odalar bölümünde bir oda seçin. “Odayı çiz ve düzenle” ile
-              duvar, girinti ve çıkıntı ekleyin. Kiriş ve kolonlar Yapı
-              bölümünde.
+              <b>1. Planınızı çizin</b>İlk köşeyi seçip duvarları çizin veya
+              “Oda sayısıyla başla” ile ölçüleri girin. Yapı bölümünde “Kiriş ve
+              duvar detayı”nı açın. Planda bir duvar seçip tavandan sarkan
+              kiriş, girinti veya çıkıntı ekleyin.
             </p>
             <p>
               <b>2. Eşyaları yerleştirin</b>Bir karta tıklayıp ölçüleri girin ve
@@ -974,4 +1039,4 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<Forma />);
