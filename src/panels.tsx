@@ -233,6 +233,7 @@ type DetailProps = {
   radius: boolean;
   setRadius: (v: boolean) => void;
   target: Target;
+  model: Item;
   draft: boolean;
   isNew: boolean;
   change: (p: Partial<Item>) => void;
@@ -249,6 +250,7 @@ export function Details({
   radius,
   setRadius,
   target: { i, r },
+  model,
   draft,
   isNew,
   change,
@@ -316,7 +318,7 @@ export function Details({
             <p>{r.name}</p>
           </div>
         </div>
-        <ItemPreview item={i} />
+        <ItemPreview item={model} />
         {locked ? (
           <p className="description">Değişiklik yapmak için kilidi açın.</p>
         ) : (

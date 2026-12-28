@@ -9,6 +9,7 @@ export type SnapGuide = {
   b: Point;
   height: number;
   kind: "ends" | "edge" | "point";
+  wall?: boolean;
 };
 type Candidate = { delta: Point; guide: SnapGuide; score: number };
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
@@ -37,7 +38,7 @@ function sides(item: Item) {
 type Side = ReturnType<typeof sides>[number];
 
 // The point of a rotated ellipse nearest a supporting line with normal n.
-function nearPoint(i: Item, n: Point) {
+export function nearPoint(i: Item, n: Point) {
   const angle = (i.angle * Math.PI) / 180;
   const u = { x: (Math.cos(angle) * i.w) / 2, y: (Math.sin(angle) * i.w) / 2 };
   const v = { x: (-Math.sin(angle) * i.d) / 2, y: (Math.cos(angle) * i.d) / 2 };
@@ -47,6 +48,9 @@ function nearPoint(i: Item, n: Point) {
   return shift(shift(i, u, -x / r), v, -y / r);
 }
 
+// Keep the capture distance in screen pixels, capped in the overview.
+export const snapReach = (scale: number) => Math.min(10, 10 / scale);
+
 export function snapFurniture(
   item: Item,
   room: Room,
@@ -54,9 +58,7 @@ export function snapFurniture(
   scale: number,
 ) {
   if (!usable(item)) return;
-  // About ten screen pixels, capped in the overview so an item cannot jump
-  // across a narrow aisle. Use the same threshold for preview and release.
-  const reach = Math.min(10, 10 / scale);
+  const reach = snapReach(scale);
   const moving = sides(item);
   const candidates: Candidate[] = [];
   for (const other of room.items) {

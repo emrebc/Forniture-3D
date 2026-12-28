@@ -19,13 +19,11 @@ async function openPair(p: Page, plan = true) {
   );
   await p.goto("/");
   await button(p, "Proje aç").click();
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "dolaplar.forma.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify({ name: "Dolaplar", rooms: [room] })),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "dolaplar.forma.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ name: "Dolaplar", rooms: [room] })),
+  });
   await p.getByTestId("scene").waitFor();
   if (plan) await p.locator(".modes button").first().click();
   else await button(p, "Duvarları gizle").click();
@@ -135,4 +133,92 @@ test.describe("Telefonda tutturma", () => {
       y: 200,
     });
   });
+});
+
+for (const plan of [true, false]) {
+  test(
+    (plan ? "2B" : "Eğik 3B") +
+      " kenarından uzatılan dolabın karşı kenarı sabit kalır, komşuya 1 mm kala tutunur",
+    async ({ page: p }) => {
+      const { x, y, to } = await openPair(p, plan);
+      const before = await read(p);
+      await p.mouse.click(x, y);
+      const start = to(-40, 0),
+        end = to(-97, 0);
+      await p.mouse.move(start.x, start.y);
+      await expect(p.getByTestId("scene")).toHaveCSS("cursor", /-resize$/);
+      await p.mouse.down();
+      await p.mouse.move(end.x, end.y, { steps: 5 });
+      await expect(p.locator(".snap-notice")).toContainText("1 mm");
+      expect(await read(p)).toEqual(before);
+      await p.mouse.up();
+      const resized = (await read(p)).rooms[0].items[1];
+      expect(resized.w).toBeCloseTo(139.9);
+      expect(resized.x + resized.w / 2).toBeCloseTo(290);
+      expect(resized.d).toBe(60);
+      await expect(p.getByLabel("Genişlik", { exact: true })).toHaveValue(
+        "139.9",
+      );
+      await button(p, "Geri al (⌘Z)").click();
+      expect(await read(p)).toEqual(before);
+    },
+  );
+  test(
+    (plan ? "2B" : "Eğik 3B") +
+      " üst üste gelen dolaplar tekrar ayrılır, onaysız kaydedilmez",
+    async ({ page: p }) => {
+      const { x, y, to } = await openPair(p, plan);
+      const before = await read(p);
+      const collision = to(-140, 0);
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.mouse.move(collision.x, collision.y, { steps: 5 });
+      await p.mouse.up();
+      await expect(p.locator(".notice.warning")).toContainText("temas");
+      await expect(button(p, "Uygula")).toBeDisabled();
+      await expect(button(p, "Yerleşimi onayla")).toBeDisabled();
+      expect(await read(p)).toEqual(before);
+      const dest = to(-57, 2);
+      await p.mouse.move(collision.x, collision.y);
+      await p.mouse.down();
+      await p.mouse.move(dest.x, dest.y, { steps: 4 });
+      await expect(p.locator(".snap-notice")).toBeVisible();
+      await p.mouse.up();
+      await expect(button(p, "Uygula")).toBeEnabled();
+      expect(await read(p)).toEqual(before);
+      await button(p, "Uygula").click();
+      const items = (await read(p)).rooms[0].items;
+      expect(items[0]).toEqual(before.rooms[0].items[0]);
+      expect(items[1]).toMatchObject({ x: 190.1, y: 200 });
+    },
+  );
+}
+
+test("Köşeden iki ölçü değişir, çakışan taslak da köşeden düzeltilebilir", async ({
+  page: p,
+}) => {
+  const { x, y, to } = await openPair(p);
+  const before = await read(p);
+  await p.mouse.click(x, y);
+  const start = to(-40, 30);
+  const blocked = to(-135, 50);
+  const dest = to(-65, 70);
+  await p.mouse.move(start.x, start.y);
+  await expect(p.getByTestId("scene")).toHaveCSS("cursor", "nesw-resize");
+  await p.mouse.down();
+  await p.mouse.move(blocked.x, blocked.y, { steps: 5 });
+  await p.mouse.up();
+  await expect(button(p, "Uygula")).toBeDisabled();
+  expect(await read(p)).toEqual(before);
+  await p.mouse.down();
+  await p.mouse.move(dest.x, dest.y, { steps: 5 });
+  await p.mouse.up();
+  await expect(button(p, "Uygula")).toBeEnabled();
+  expect(await read(p)).toEqual(before);
+  await button(p, "Uygula").click();
+  const i = (await read(p)).rooms[0].items[1];
+  expect(Math.abs(i.w - 105)).toBeLessThan(1);
+  expect(Math.abs(i.d - 100)).toBeLessThan(1);
+  expect(i.x + i.w / 2).toBeCloseTo(290);
+  expect(i.y - i.d / 2).toBeCloseTo(170);
 });

@@ -1,5 +1,7 @@
 import { sizeLabel, isCircular, dimensions } from "./measurements";
 import type { SnapGuide } from "./furnitureSnap";
+import type { ResizeHandle } from "./furnitureResize";
+import { drawGrips, gripAt, type Grip } from "./resizeHandles";
 import { isDining } from "./dining";
 import { drawDining } from "./diningSymbol";
 import { drawExtra } from "./extraSymbols";
@@ -38,6 +40,8 @@ export type Frame = {
   all: boolean;
   selected?: string;
   positioning?: boolean;
+  handles?: boolean;
+  resizing?: { start: Item; handle: ResizeHandle };
   guide?: SnapGuide;
   radius?: boolean;
   bad?: string;
@@ -74,6 +78,7 @@ export class Studio {
   g: CanvasRenderingContext2D;
   frame!: Frame;
   occupied: Point[] = [];
+  private grips: Grip[] = [];
   constructor(
     public canvas: HTMLCanvasElement,
     public overlay: HTMLCanvasElement,
@@ -129,10 +134,37 @@ export class Studio {
     )!;
     return { x: v.x, y: v.z };
   }
+  handleAt(p: Point, touch = false) {
+    return gripAt(this.grips, p, touch);
+  }
   hit(p: Point) {
-    const { rooms, plan } = this.frame,
+    const { rooms, plan, positioning, selected } = this.frame,
       ground = this.floor(p);
     const room = rooms.find((r) => inside(ground, world(r)));
+    // The pending object can overlap a taller object or sit beyond the
+    // perimeter. Allow it to be picked back up there, even outside any room.
+    if (positioning && selected) {
+      if (plan) {
+        for (const owner of rooms) {
+          const item = owner.items.find((i) => i.id === selected);
+          if (
+            item &&
+            inside(
+              { x: ground.x - owner.x, y: ground.y - owner.y },
+              footprint(item),
+            )
+          )
+            return { room: owner, item };
+        }
+      } else {
+        const obj = this.cache.get(selected)?.obj;
+        if (obj?.visible && this.getRay(p).intersectObject(obj).length)
+          return {
+            room: obj.userData.room as Room,
+            item: obj.userData.item as Item,
+          };
+      }
+    }
     if (!plan) {
       const targets = [...this.cache.values()]
         .map((v) => v.obj)
@@ -230,6 +262,7 @@ export class Studio {
     this.canvas.style.visibility = plan ? "hidden" : "visible";
     g.clearRect(0, 0, w, h);
     this.occupied = [];
+    this.grips = [];
     const live = new Set<string>();
     const get = (id: string, key: string, create: () => T.Group) => {
       live.add(id);
@@ -300,18 +333,25 @@ export class Studio {
               : "#4b4a46";
         g.stroke();
       }
-      const items = [...r.items].sort((a, b) => a.base + a.h - b.base - b.h);
+      const items = [...r.items].sort((a, b) => {
+        if (plan && bad && (a.id === bad || b.id === bad))
+          return a.id === bad ? 1 : -1;
+        return a.base + a.h - b.base - b.h;
+      });
       for (const i of items) {
         const err = bad === i.id,
           active = selected === i.id || err;
         if (!plan) {
+          // Reuse the original mesh while pulling a handle. Rebuild the
+          // detailed model once when the pointer is released.
+          const source = f.resizing?.start.id === i.id ? f.resizing.start : i;
           const obj = get(
             i.id,
             [
               i.kind,
               i.color,
-              i.w,
-              i.d,
+              source.w,
+              source.d,
               i.h,
               i.doors,
               i.counter,
@@ -320,8 +360,9 @@ export class Studio {
               i.topMaterial,
               i.legMaterial,
             ].join(","),
-            () => makeModel(i, i.decor),
+            () => makeModel(source, source.decor),
           );
+          obj.scale.set(i.w / source.w, 1, i.d / source.d);
           if (isRug(i.kind))
             obj.traverse((o) => {
               if (o instanceof T.Mesh)
@@ -348,16 +389,6 @@ export class Studio {
             (mounted || isWall(i.kind) || i.kind === "beam") &&
             section.clipped(i);
           obj.visible = (!cut && !sliced) || active || v.elev > 83;
-          if (obj.userData.error !== err) {
-            obj.userData.error = err;
-            obj.traverse((o) => {
-              if (o instanceof T.Mesh && o.material.emissive) {
-                const m = o.material as T.MeshStandardMaterial;
-                m.userData.prev ??= m.emissive.getHex();
-                m.emissive.setHex(err ? 0xe01610 : m.userData.prev);
-              }
-            });
-          }
           if (
             !obj.visible &&
             !mounted &&
@@ -619,7 +650,7 @@ export class Studio {
     g.lineJoin = "round";
     g.lineCap = "round";
     outline(g, pts);
-    g.fillStyle = color + (err ? "36" : active ? "0a" : "50");
+    g.fillStyle = color + (err ? "48" : active ? "0a" : "50");
     g.fill();
     for (const rim of active ? [true, false] : [false]) {
       g.strokeStyle = rim ? "#ffffffd6" : color;
@@ -782,6 +813,21 @@ export class Studio {
         candidates[0] ??
         Math.min(this.h - 88, Math.max(86, box.minY + box.d / 2));
       this.label({ x, y }, text, 0, err ? "#bf1818" : "#08643c");
+      if (
+        (this.frame.handles || this.frame.resizing) &&
+        !i.locked &&
+        !isWall(i.kind)
+      ) {
+        this.grips = drawGrips(
+          g,
+          i,
+          r,
+          (p, h) => this.project(p, h),
+          color,
+          raised,
+          this.frame.resizing?.handle,
+        );
+      }
     }
     g.restore();
   }

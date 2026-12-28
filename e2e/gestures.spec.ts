@@ -126,7 +126,19 @@ test("2B taslak bırakılınca boş zeminden kaydırma konumu değiştirmez", as
   expect(invalid.red).toBeGreaterThan(100);
   await p.mouse.up();
   expect(await items(p)).toEqual(placed);
+  expect((await ink(p)).red).toBeGreaterThan(100);
+  await expect(button(p, "Yerleşimi onayla")).toBeDisabled();
+  await p.keyboard.press("Enter");
+  expect(await items(p)).toEqual(placed);
+  // The centre is now outside the room. Grab it again without leaving the draft.
+  await drag(p, x + 280, y, -325);
   expect((await ink(p)).green).toBeGreaterThan(100);
+  await expect(button(p, "Yerleşimi onayla")).toBeEnabled();
+  expect(await items(p)).toEqual(placed);
+  await button(p, "Yerleşimi onayla").click();
+  expect((await items(p))[0].x).toBeGreaterThan(placed[0].x);
+  await button(p, "Geri al (⌘Z)").click();
+  expect(await items(p)).toEqual(placed);
 });
 
 test("İptal edilen veya yakalamayı kaybeden sürükleme kaydedilmez", async ({

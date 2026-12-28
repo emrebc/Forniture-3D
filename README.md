@@ -91,6 +91,10 @@ Kayıtlar tarayıcı ve adres bazındadır. Tarayıcı verileri silindiğinde, �
 
 ## Eşyaları birbirine tutturma
 
+Bir eşyayı seçin. 2B ve 3B görünümde kenarındaki yuvarlak tutamaçla tek ölçüyü, köşedeki kareyle iki ölçüyü değiştirin. Karşı kenar veya köşe sabit kalır. Yuvarlak eşyalar ve kare masa takımları oranlarını korur. Sürükleme sırasında ölçüler 1 mm adımla değişir. 10 cm’den küçük ölçüleri sayısal alanlara girebilirsiniz. Duvara bağlı öğelerin ölçülerini de bu alanlardan değiştirin.
+
+Kırmızı önizleme bıraktığınız yerde kalır. Ürünü tekrar tutup taşıyabilir veya küçültebilirsiniz. Taban yeşile döndüğünde onaylayın. **Vazgeç** ile kayıtlı yerleşime dönün. Taslaklar otomatik kayda ve görsel çıktıya girmez.
+
 Alt araç çubuğundaki **mıknatıs** başlangıçta açıktır. 2B veya 3B görünümde bir eşyayı diğerine yaklaştırın. Yeşil çizgi birleşen kenarı, noktalar uçlarını gösterir. Kenar boyunca kaydırın veya uçlar hizalandığında bırakın. Eşyaların arasında 1 mm kalır. Eşyalar ayrı ayrı taşınabilir.
 
 Serbest taşımak için mıknatısı kapatın veya sürüklerken **Alt (Option)** tuşunu basılı tutun. Sayısal konum girişleri ve ok tuşları tutturmadan etkilenmez. Duvara bağlı elemanlar kendi duvar hizalama kurallarını izler.

@@ -63,7 +63,7 @@ import {
 } from "./storage";
 import { Dialog, Icon, Validation } from "./common";
 import { Workspace, sized } from "./Workspace";
-import type { Target, Tool } from "./Workspace";
+import type { Draft, MoveIntent, Target, Tool } from "./Workspace";
 import { Catalog, Details, Rooms, photo, titles } from "./panels";
 import type { Panel } from "./panels";
 import RoomEditor from "./RoomEditor";
@@ -155,7 +155,8 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
   const [radius, setRadius] = useState(true);
   const [invalid, report] = useState<string[]>([]);
   const [sel, select] = useState<string>(),
-    [draft, setDraft] = useState<Target>(),
+    [draft, setDraft] = useState<Draft>(),
+    [preview, setPreview] = useState<Target>(),
     [tool, setTool] = useState<Tool>("select");
   const [wallView, frameWall] = useState<{ az: number; room: Room }>();
   const [modal, dialog] = useState<Modal>(null),
@@ -169,6 +170,10 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     item = room.items.find((i) => i.id === sel);
   const linked = tab === "Eşyalar" ? sharedDoors(room, p.rooms) : [];
   const target = draft || (item ? { r: room, i: item } : undefined);
+  const live =
+    preview && preview.i.id === target?.i.id && !invalid.length
+      ? preview
+      : undefined;
   const error = invalid.length
     ? "Ölçü alanlarını kontrol edin."
     : draft
@@ -327,18 +332,20 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     if (i) show(true);
     else if (small()) show(false);
   }
-  function move(r: Room, i: Item, immediate = false) {
+  function move(r: Room, i: Item, intent: MoveIntent = "edit") {
     if (invalid.length) {
       fail("Ölçü alanlarını kontrol edin.");
       return;
     }
-    if (draft && !immediate) {
-      setDraft({ i, r });
-      return;
-    }
     const err = placementError(i, r, p.rooms);
-    if (err) {
-      fail(err);
+    // A blocked drop stays on the canvas. Further drags only correct the
+    // draft, so cancelling restores the original item (or the staging tray).
+    if (err || (draft && intent !== "confirm" && intent !== "external")) {
+      say("");
+      choose(null);
+      setDraft({ i, r, dropped: intent !== "edit" || draft?.dropped });
+      setTool("select");
+      if (intent === "external" && small()) show(false);
       return;
     }
     const result = {
@@ -366,9 +373,10 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       setFocus(r.id);
       select(i.id);
       setTool("select");
-      if (immediate) choose(null);
-      if (immediate) show(!small());
-      else if (!small()) show(true);
+      if (intent === "confirm" || intent === "external") {
+        choose(null);
+        show(!small());
+      } else if (!small()) show(true);
     }
   }
   function park(i: Item) {
@@ -419,7 +427,8 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     if (!target) return;
     const { r, i } = target;
     const next = changeItem(i, patch, r);
-    if (draft || placementError(next, r, p.rooms)) setDraft({ r, i: next });
+    if (draft || placementError(next, r, p.rooms))
+      setDraft({ ...draft, r, i: next });
     else move(r, next);
   }
   function spot() {
@@ -429,7 +438,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     setDraft({ r: target.r, i });
   }
   function apply() {
-    if (draft && !error) move(draft.r, draft.i, true);
+    if (draft && !error) move(draft.r, draft.i, "confirm");
   }
   function remove() {
     if (
@@ -475,6 +484,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       )
         return;
       const k = e.key.toLowerCase();
+      if (preview && k !== "escape") return;
       if (k === "escape") {
         if (menu) choose(null);
         else {
@@ -787,7 +797,8 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                 radius={radius}
                 setRadius={setRadius}
                 key={target.i.id}
-                target={target}
+                target={live ?? target}
+                model={target.i}
                 park={target.i.locked ? undefined : () => park(target.i)}
                 isNew={fresh}
                 draft={!!draft}
@@ -796,7 +807,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
                 close={back}
                 remove={remove}
                 duplicate={() => start(target.i.kind, target.i)}
-                error={error}
+                error={live ? placementError(live.i, live.r, p.rooms) : error}
                 spot={spot}
                 mobile={() => show(false)}
               />
@@ -929,6 +940,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
           invalid={!!invalid.length}
           onComplete={apply}
           onCancel={back}
+          onPreview={setPreview}
         >
           <div className="menu-root room-choice">
             <button
@@ -1082,14 +1094,15 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
               <b>2. Eşyaları yerleştirin</b>Bir karta tıklayıp ölçüleri girin ve
               Yerleştir’i seçin. Fareyle kartı doğrudan odaya
               sürükleyebilirsiniz. Telefonda karta dokunup “Planda taşı”yı
-              seçin. Eşyayı sürükleyin ve onay işaretine dokunun. Kırmızı eşya
-              başka bir katıya değiyor veya sınırı aşıyor. Halı üstüne mobilya
-              koyabilirsiniz. Mıknatıs açıkken yakın kenarlar ve uçlar 1 mm
-              aralıkla hizalanır. Serbest taşımak için mıknatısı kapatın veya
-              Alt (Option) tuşunu basılı tutun. Masa takımlarında tabla ölçüsünü
-              veya sandalyelerle toplam ölçüyü girebilirsiniz. Yuvarlak masada
-              tablanın yarıçapını ya da çapını girin. Sandalyeler de orantılı
-              olarak büyür.
+              seçin. Eşyayı sürükleyin ve onay işaretine dokunun. Seçili eşyanın
+              kenarından tek ölçüyü, köşesinden iki ölçüyü değiştirin. Kırmızı
+              taban bir çakışmayı veya taşmayı gösterir. Tekrar sürükleyip
+              yeşile döndüğünde onaylayın. Halı üstüne mobilya koyabilirsiniz.
+              Mıknatıs açıkken yakın kenarlar ve uçlar 1 mm aralıkla hizalanır.
+              Serbest taşımak için mıknatısı kapatın veya Alt (Option) tuşunu
+              basılı tutun. Masa takımlarında tabla ölçüsünü veya sandalyelerle
+              toplam ölçüyü girebilirsiniz. Yuvarlak masada tablanın yarıçapını
+              ya da çapını girin. Sandalyeler de orantılı olarak büyür.
             </p>
             <p>
               <b>3. Deneyin ve saklayın</b>“Renk ve doku” sekmesinden bir parça

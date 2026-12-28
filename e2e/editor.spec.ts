@@ -92,7 +92,7 @@ test("Katıya temas eden veya sınırı aşan kanepe kaydedilmez", async ({
   await btn(p, "Vazgeç").click();
   expect(await active(p)).toEqual(before);
 });
-test("Yerleştirilen masa 2B planda sürüklenir ve taşma halinde son geçerli konumuna döner", async ({
+test("Taşan masanın kırmızı taslağı görünüm değişince korunur, vazgeçince son konumuna döner", async ({
   page: p,
 }) => {
   await p.goto("/");
@@ -123,6 +123,9 @@ test("Yerleştirilen masa 2B planda sürüklenir ve taşma halinde son geçerli 
   await p.locator(".modes button").last().click();
   await btn(p, "Sağa döndür").click();
   await btn(p, "Tam üstten bak").click();
+  await expect(btn(p, "Yerleşimi onayla")).toBeDisabled();
+  await btn(p, "Vazgeç").click();
+  await expect(p.locator(".notice.warning")).toHaveCount(0);
   expect(await active(p)).toEqual(moved);
 });
 test.describe("Dokunmatik ekran", () => {

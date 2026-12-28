@@ -1,5 +1,5 @@
 import { Staging, type Tray } from "./Staging";
-import { useRef, useLayoutEffect, useState, useEffect, useMemo } from "react";
+import { useRef, useLayoutEffect, useState, useMemo } from "react";
 import type { PointerEvent, DragEvent, ReactNode } from "react";
 import {
   MousePointer2,
@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import type { Room, Item, Point, Kind } from "./types";
 import { snapFurniture, type SnapGuide } from "./furnitureSnap";
+import { resizeFurniture, type ResizeHandle } from "./furnitureResize";
 import { Studio, home } from "./studio";
 import {
   inside,
@@ -42,6 +43,9 @@ export interface Target {
   r: Room;
   i: Item;
 }
+export type Draft = Target & { dropped?: boolean };
+export type MoveIntent = "edit" | "drag" | "external" | "confirm";
+type Proposal = Target & { resize?: { handle: ResizeHandle; slide: Point } };
 interface Props {
   tray: Tray;
   radius: boolean;
@@ -54,12 +58,12 @@ interface Props {
   all: boolean;
   plan: boolean;
   sel?: string;
-  draft?: Target;
+  draft?: Draft;
   tool: Tool;
   setTool: (t: Tool) => void;
   changePlan: (x: boolean) => void;
   pick: (r?: Room, i?: Item) => void;
-  move: (r: Room, i: Item, commit?: boolean) => void;
+  move: (r: Room, i: Item, intent?: MoveIntent) => void;
   moveRoom: (r: Room) => void;
   children: ReactNode;
   fail: (s: string) => void;
@@ -67,6 +71,7 @@ interface Props {
   onOpen: (r: Room) => void;
   onComplete: () => void;
   onCancel: () => void;
+  onPreview: (target?: Target) => void;
 }
 type Gesture = {
   start: Point;
@@ -76,6 +81,7 @@ type Gesture = {
   v: typeof home;
   origin: Point;
   moved?: boolean;
+  handle?: ResizeHandle;
   pinch?: number;
 };
 const limit = (v: number, lo: number, hi: number) =>
@@ -126,6 +132,7 @@ export function Workspace({
   onOpen,
   onComplete,
   onCancel,
+  onPreview,
 }: Props) {
   const root = useRef<HTMLDivElement>(null),
     base = useRef<HTMLCanvasElement>(null),
@@ -145,13 +152,30 @@ export function Workspace({
     [support, supported] = useState(true);
   const [snapping, setSnapping] = useState(true);
   const [bypass, setBypass] = useState(false);
-  const [rawPreview, previewAt] = useState<Target>(),
+  const [rawPreview, previewAt] = useState<Proposal>(),
     [moving, moveTo] = useState<Room>();
   const [dragKind, setKind] = useState<Item>();
-  const [draftDropped, setDraftDropped] = useState(false);
-  function align(target: Target, alt = false): Target & { guide?: SnapGuide } {
-    if (!snapping || alt || !studio.current) return target;
-    const hit = snapFurniture(target.i, target.r, rooms, studio.current.scale);
+  function align(
+    target: Proposal,
+    alt = false,
+  ): Target & { guide?: SnapGuide } {
+    const { i, r, resize } = target;
+    const scale = studio.current!.scale;
+    if (resize)
+      return {
+        r,
+        ...resizeFurniture(
+          i,
+          resize.handle,
+          resize.slide,
+          r,
+          rooms,
+          scale,
+          snapping && !alt,
+        ),
+      };
+    if (!snapping || alt) return target;
+    const hit = snapFurniture(i, r, rooms, scale);
     return hit ? { r: target.r, ...hit } : target;
   }
   const preview = useMemo(
@@ -159,6 +183,9 @@ export function Workspace({
     [rawPreview, bypass, snapping, rooms],
   );
   const guide = preview?.guide;
+  useLayoutEffect(() => {
+    onPreview(preview);
+  }, [preview, onPreview]);
   const active = preview || draft;
   const msg = moving
     ? roomError(moving, rooms)
@@ -196,6 +223,7 @@ export function Workspace({
     if (dock) delete dock.dataset.over;
     drag.current = null;
     const el = over.current;
+    if (el) el.style.cursor = "";
     for (const id of touches.current.keys())
       if (el?.hasPointerCapture(id)) el.releasePointerCapture(id);
     touches.current.clear();
@@ -287,9 +315,6 @@ export function Workspace({
     endGesture();
     setRuler([]);
   }, [focus, plan, tool]);
-  useEffect(() => {
-    setDraftDropped(false);
-  }, [draft?.i.id]);
   useLayoutEffect(() => {
     const scene = studio.current!;
     scene.resize();
@@ -300,6 +325,8 @@ export function Workspace({
         rooms: all ? rooms : [room],
         context: rooms,
         selected: undefined,
+        handles: false,
+        resizing: undefined,
         guide: undefined,
         bad: undefined,
         fixed: undefined,
@@ -316,6 +343,11 @@ export function Workspace({
       plan: plan || !support,
       all,
       selected: active?.i.id ?? sel,
+      handles: tool === "select" && !invalid && !preview,
+      resizing: rawPreview?.resize && {
+        start: rawPreview.i,
+        handle: rawPreview.resize.handle,
+      },
       positioning: !!active,
       guide,
       radius,
@@ -341,21 +373,43 @@ export function Workspace({
     radius,
     active,
     moving,
+    tool,
+    invalid,
   ]);
   function local(e: { clientX: number; clientY: number }) {
     const rect = over.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
-  function at(i: Item, pt: Point, source = room) {
-    const r = (all && rooms.find((r) => inside(pt, world(r)))) || source;
+  function at(i: Item, pt: Point, source?: Room) {
+    const r =
+      (all && rooms.find((r) => inside(pt, world(r)))) || source || room;
     const item = snapToWall(
-      { ...i, x: Math.round(pt.x - r.x), y: Math.round(pt.y - r.y) },
+      {
+        ...i,
+        x: source ? pt.x - r.x : Math.round(pt.x - r.x),
+        y: source ? pt.y - r.y : Math.round(pt.y - r.y),
+      },
       r,
     );
     return { r, i: item };
   }
-  function draggedItem(i: Item, r: Room, slide: Point) {
-    return at(i, { x: r.x + i.x + slide.x, y: r.y + i.y + slide.y }, r);
+  function draggedItem(
+    i: Item,
+    r: Room,
+    slide: Point,
+    handle?: ResizeHandle,
+  ): Proposal {
+    if (handle) return { r, i, resize: { handle, slide } };
+    // Round the translation only. A fractional centre can be exactly flush
+    // with a wall or separated from a neighbour by just a millimetre.
+    return at(
+      i,
+      {
+        x: r.x + i.x + Math.round(slide.x),
+        y: r.y + i.y + Math.round(slide.y),
+      },
+      r,
+    );
   }
   function down(e: PointerEvent<HTMLCanvasElement>) {
     const s = studio.current!,
@@ -377,13 +431,18 @@ export function Workspace({
       moveTo(undefined);
       return;
     }
-    const hit = s.hit(pt);
+    const grip =
+      tool === "select" && !space.current && e.button === 0
+        ? s.handleAt(pt, e.pointerType === "touch")
+        : undefined;
+    const hit = grip ?? s.hit(pt);
     const gi: Gesture = {
       mode: tool,
       start: pt,
       v,
-      r: hit.room,
+      r: rooms.find((r) => r.id === hit.room?.id),
       i: hit.item,
+      handle: grip?.handle,
       origin: ground,
     };
     if (e.button === 1 || space.current) gi.mode = "pan";
@@ -404,7 +463,15 @@ export function Workspace({
     const d = drag.current,
       s = studio.current!,
       pt = local(e);
-    if (!d || !touches.current.has(e.pointerId)) return;
+    if (!d || !touches.current.has(e.pointerId)) {
+      if (!d && e.pointerType !== "touch") {
+        e.currentTarget.style.cursor =
+          !space.current && tool === "select"
+            ? (s.handleAt(pt)?.cursor ?? "")
+            : "";
+      }
+      return;
+    }
     if (
       e.pointerType !== "touch" &&
       (!e.buttons || (d.mode === "item" && !(e.buttons & 1)))
@@ -435,7 +502,11 @@ export function Workspace({
         elev: limit(d.v.elev + delta.y * 0.35, 9, 90),
       });
     else if (d.mode === "item" && d.i && d.r) {
-      previewAt(dockAt(e) ? undefined : draggedItem(d.i, d.r, slide));
+      previewAt(
+        !d.handle && dockAt(e)
+          ? undefined
+          : draggedItem(d.i, d.r, slide, d.handle),
+      );
     } else if (d.mode === "rooms" && d.r) {
       const original = d.r,
         shape = bounds(original.points);
@@ -459,7 +530,7 @@ export function Workspace({
     if (!touches.current.has(e.pointerId)) return;
     const d = drag.current,
       s = studio.current!;
-    const overDock = d?.mode === "item" && dockAt(e);
+    const overDock = d?.mode === "item" && !d.handle && dockAt(e);
     endGesture();
     if (!d || d.pinch || e.type !== "pointerup" || e.button !== 0) return;
     const pt = local(e);
@@ -471,20 +542,16 @@ export function Workspace({
         }
         // Release can precede React rendering the final pointermove.
         const target = align(
-          draggedItem(d.i, d.r, diff(s.floor(pt), d.origin)),
+          draggedItem(d.i, d.r, diff(s.floor(pt), d.origin), d.handle),
           e.altKey,
         );
-        const err = placementError(target.i, target.r, rooms);
-        if (err) fail(err);
-        else {
-          if (draft && !invalid) setDraftDropped(true);
-          move(target.r, target.i);
-        }
+        move(target.r, target.i, "drag");
       } else if (d.mode === "rooms" && moving) {
         if (msg) fail(msg);
         else moveRoom(moving);
       }
     } else if (d.mode === "item" || d.mode === "wait") {
+      if (d.handle) return;
       if (draft && d.i?.id === draft.i.id) reopen();
       else if (
         all &&
@@ -496,9 +563,9 @@ export function Workspace({
       ) {
         onOpen(d.r);
         tapped.current = { id: "", time: 0 };
-      } else if (draft && !draftDropped) {
+      } else if (draft && !draft.dropped) {
         const a = align(at(draft.i, s.floor(pt), draft.r), e.altKey);
-        move(a.r, a.i);
+        move(a.r, a.i, "drag");
       } else if (!draft) {
         if (all && d.r && e.pointerType === "touch")
           tapped.current = { id: d.r.id, time: performance.now() };
@@ -532,19 +599,19 @@ export function Workspace({
     const raw = at(item, ground);
     if (drop) {
       const target = align(raw, e.altKey);
-      const err = placementError(target.i, target.r, rooms);
-      if (err) fail(err);
-      else move(target.r, target.i, true);
+      move(target.r, target.i, "external");
       previewAt(undefined);
       setKind(undefined);
     } else previewAt(raw);
   }
   const title = guide
-    ? (guide.kind === "ends"
-        ? "Uçlar hizalı"
-        : guide.kind === "edge"
-          ? "Kenarlar hizalı"
-          : "Tutturuldu") + " · 1 mm"
+    ? guide.wall
+      ? "Duvara hizalı"
+      : (guide.kind === "ends"
+          ? "Uçlar hizalı"
+          : guide.kind === "edge"
+            ? "Kenarlar hizalı"
+            : "Tutturuldu") + " · 1 mm"
     : tool === "measure"
       ? ruler.length === 0
         ? "İlk noktayı seçin"
@@ -558,7 +625,7 @@ export function Workspace({
           : tool === "pan"
             ? "Görünümü kaydırmak için sürükleyin"
             : draft
-              ? draftDropped
+              ? draft.dropped
                 ? "Eşyayı sürükleyin veya konumu onaylayın"
                 : "Taşıyın veya zeminde bir yer seçin"
               : "";
@@ -614,9 +681,7 @@ export function Workspace({
           previewAt(undefined);
           if (outside) return;
           const target = align(raw, bypass);
-          const error = placementError(target.i, target.r, rooms);
-          if (error) fail(error);
-          else move(target.r, target.i, true);
+          move(target.r, target.i, "external");
         }}
       />
       <div className="float top-right">

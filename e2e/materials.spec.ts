@@ -78,6 +78,11 @@ test("checks the tucked dining group and restores its own custom finishes after 
     .locator(".dock-item")
     .dragTo(scene, { targetPosition: { x: 3, y: 350 } });
   expect(await data(p)).toEqual(parked);
+  await expect(btn(p, "Yerleştir")).toBeDisabled();
+  await expect(p.locator(".notice.warning")).toContainText("sınır");
+  await btn(p, "Vazgeç").click();
+  expect(await data(p)).toEqual(parked);
+  await btn(p, "Çalışma alanı").click();
   await p.locator(".dock-item").dragTo(scene);
   await expect.poll(async () => (await data(p)).rooms[0].items.length).toBe(1);
   const placed = await data(p);
