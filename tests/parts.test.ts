@@ -1,9 +1,11 @@
 import { Buffer } from "node:buffer";
 import { it, expect } from "vitest";
 import { Mesh } from "three";
-import { catalog, createItem, hasCounter } from "../src/catalog";
+import { blankRoom, catalog, createItem, hasCounter } from "../src/catalog";
 import { makeModel } from "../src/models";
-import { partsFor } from "../src/parts";
+import { partsFor, renderParts } from "../src/parts";
+import { diningKinds } from "../src/dining";
+import { parseProject } from "../src/validation";
 import { furniture } from "../src/planSymbols";
 import { modelParts } from "../src/modelParts";
 import { remove } from "../src/interior";
@@ -29,8 +31,8 @@ it.each([
   ...(["coffee", "side", "nightstand"] as const).map((kind) =>
     createItem(kind, 0, 0, { decor: true }),
   ),
-])("$name uses every editable color on the 3D mesh", (i) => {
-  const parts = partsFor(i);
+])("$name uses every stored color on the 3D mesh", (i) => {
+  const parts = renderParts(i);
   if (i.kind !== "beam" && i.kind !== "column")
     expect(parts.length).toBeGreaterThan(0);
   expect(new Set(parts.map((p) => p.key)).size).toBe(parts.length);
@@ -110,3 +112,58 @@ it.each(models.filter((i) => modelParts(i).some((p) => p.key === "pillow1")))(
     for (const color of Object.values(parts)) expect(fills).toContain(color);
   },
 );
+
+it.each(diningKinds)(
+  "keeps only table and chair finishes editable for %s",
+  (kind) => {
+    expect(partsFor(createItem(kind)).map((p) => p.key)).toEqual([
+      "legs",
+      "chairFrame",
+      "seat",
+      "back",
+    ]);
+  },
+);
+
+it("omits props and hardware details while retaining upholstery, furniture and fixtures", () => {
+  const keys = (kind: Item["kind"]) =>
+    partsFor(createItem(kind, 0, 0, { decor: true })).map((p) => p.key);
+  expect(keys("workstation")).toEqual(["legs"]);
+  expect(keys("coffee")).toEqual(["shelf", "legs"]);
+  expect(keys("shelf")).toEqual(["shelf"]);
+  expect(keys("vanity")).toEqual(["legs", "drawers", "handles", "frame"]);
+  expect(keys("tv")).toEqual(["doors", "slats", "shelf", "legs"]);
+  expect(keys("sinkUnit")).toEqual(["doors", "handles", "base", "sink", "tap"]);
+  expect(keys("chester")).toEqual([
+    "seat",
+    "back",
+    "arms",
+    "pillow1",
+    "pillow2",
+    "legs",
+  ]);
+  expect(keys("ficus")).toEqual(["pot"]);
+  expect(keys("art")).toEqual(["frame"]);
+});
+
+it("preserves hidden place settings through editing, export and rendering", () => {
+  const r = blankRoom();
+  const old = {
+    plate: "#fddbfe",
+    cutlery: "#db2424",
+    placemat: "#764728",
+    napkin: "#2e3699",
+    bowl: "#118057",
+  };
+  const i = createItem("roundDining", 180, 170, { parts: old });
+  r.items = [i];
+  const loaded = parseProject(JSON.stringify({ name: "Mutfak", rooms: [r] }))
+    .rooms[0].items[0];
+  expect(loaded.parts).toEqual(old);
+  expect(colorBuffer(loaded).equals(colorBuffer(i))).toBe(true);
+  const next = { ...loaded, parts: { ...loaded.parts, legs: "#b69a55" } };
+  expect(
+    Object.fromEntries(renderParts(next).map((p) => [p.key, p.color])),
+  ).toMatchObject({ ...old, legs: "#b69a55" });
+  expect(partsFor(next).map((p) => p.key)).not.toContain("plate");
+});

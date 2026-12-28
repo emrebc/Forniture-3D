@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Pipette } from "lucide-react";
 import { catalog, hasCounter } from "./catalog";
 import { isDining } from "./dining";
-import { partsFor } from "./parts";
+import { partsFor, primaryLabel } from "./parts";
 import { Icon } from "./common";
 import type { Item, Part } from "./types";
 
@@ -116,7 +116,7 @@ export function PartEditor({
   const parts: Part[] = [
     {
       key: "main",
-      label: dining ? "Masa tablası" : "Ana renk",
+      label: primaryLabel(i.kind),
       color: i.color,
     },
     ...(hasCounter(i.kind)

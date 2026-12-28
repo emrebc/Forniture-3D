@@ -36,6 +36,13 @@ test("checks the tucked dining group and restores its own custom finishes after 
   await btn(p, "Çap").click();
   await expect(p.getByLabel("Çap", { exact: true })).toHaveValue("115");
   await btn(p, "Renk ve doku").click();
+  await expect(p.getByLabel("Parça seç").locator("option")).toHaveText([
+    "Masa tablası",
+    "Masa ayağı",
+    "Sandalye iskeleti",
+    "Oturma minderi",
+    "Sandalye sırtı",
+  ]);
   await btn(p, "Traverten").click();
   await p.getByLabel("Parça seç").selectOption("legs");
   await expect(btn(p, "Traverten")).toHaveCount(0);
