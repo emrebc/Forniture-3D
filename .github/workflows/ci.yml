@@ -1,4 +1,4 @@
-name: Forma
+name: Forniture 3D
 on: [push, pull_request]
 permissions:
   contents: read
@@ -20,5 +20,5 @@ jobs:
       - run: npm run portable
       - uses: actions/upload-artifact@v4
         with:
-          name: Forma
-          path: dist/Forma.html
+          name: Forniture 3D
+          path: dist/Forniture-3D.html

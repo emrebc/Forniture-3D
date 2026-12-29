@@ -136,6 +136,7 @@ svg.lucide {
   background: white;
 }
 .brand {
+  white-space: nowrap;
   gap: 7px;
   letter-spacing: -0.06em;
   font-size: 25px;
@@ -1798,5 +1799,17 @@ aside[hidden],
 @media (max-width: 365px) {
   .zoom .percent {
     display: none;
+  }
+}
+
+/* Keep the project menu clear of the centered 2D/3D switch. */
+@media (max-width: 1024px) {
+  .top .brand span {
+    display: none;
+  }
+}
+@media (min-width: 1081px) and (max-width: 1280px) {
+  .top .filebutton span {
+    max-width: min(140px, 50vw - 428px);
   }
 }

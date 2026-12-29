@@ -112,7 +112,7 @@ export function parseProject(raw: string): Project {
     data = JSON.parse(raw.replace(/^\uFEFF/, ""));
   } catch {
     throw new Error(
-      "JSON okunamadı. Forma’dan dışa aktardığınız proje dosyasını açın.",
+      "JSON okunamadı. Forniture 3D’den dışa aktardığınız proje dosyasını açın.",
     );
   }
   const project = record(data, "Proje");

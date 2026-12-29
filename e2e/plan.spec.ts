@@ -7,7 +7,7 @@ const stored = (p: Page) =>
   p.evaluate((): Project =>
     JSON.parse(
       localStorage.getItem(
-        "forma.project." + localStorage.getItem("forma.active"),
+        "forniture-3d.project." + localStorage.getItem("forniture-3d.active"),
       )!,
     ),
   );

@@ -3,7 +3,7 @@
 ## Referanslar
 
 - [X üzerindeki Pascal Editor gündem özeti](https://x.com/i/trending/2035719606460194946) tarayıcı tabanlı bir editöre işaret etti. Teknik ayrıntılar için [Pascal Editor kaynak deposu](https://github.com/pascalorg/editor) incelendi. Yerel çalışma ve aynı veriden farklı görünümler üretme yaklaşımı örnek alındı. Son 30 güne yönelik ayrı X aramasında doğrulanabilen ilgili bir paylaşım bulunamadı.
-- [IKEA Kreativ başlangıç rehberi](https://www.ikea.com/us/en/customer-service/knowledge/articles/982f84a7-5941-45a8-a34a-1727c57dcc7f.html) ölçüyle başlama ve hazır odayı deneme akışlarını sunuyor. Forma örnek evi doğrudan açıyor. Yeni proje bir adımda oda sayısı ve ölçüleriyle başlıyor.
+- [IKEA Kreativ başlangıç rehberi](https://www.ikea.com/us/en/customer-service/knowledge/articles/982f84a7-5941-45a8-a34a-1727c57dcc7f.html) ölçüyle başlama ve hazır odayı deneme akışlarını sunuyor. Forniture 3D örnek evi doğrudan açıyor. Yeni proje bir adımda oda sayısı ve ölçüleriyle başlıyor.
 - [RoomSketcher çizim rehberi](https://help.roomsketcher.com/hc/en-us/articles/208845045-How-Do-I-Draw-My-First-Floor-Plan) ve [2B/3B plan akışı](https://www.roomsketcher.com/features/draw-floor-plans/) elle çizim, kesin ölçü, duvara hizalama, sürükleme ve aynı planı iki görünümde değerlendirme kararlarına yön verdi.
 
 ## Teknik seçimler
@@ -18,7 +18,7 @@ Bağımsız değerlendirme ajanları fare, klavye ve Chrome dokunmatik emülasyo
 
 ## Ürün çeşitleri ve yüzeyler
 
-[İstikbal’in popüler ürünler sayfası](https://www.istikbal.com.tr/populer-urunler?brand=26&category=2) ve [IKEA modüler kanepeleri](https://www.ikea.com.tr/kategori/moduler-kanepeler) köşeli, ikili, üçlü ve modüler oturma seçeneklerinin belirlenmesine yardımcı oldu. [Kelebek şifonyer ve komodinleri](https://www.kelebek.com/sifonyer?sayfa=1) yatak odası depolama seçenekleri için incelendi. Seçim, mağaza kategorileri ile öne çıkarılan ürün türlerine dayanır. Ülke çapında doğrulanmış bir satış sıralaması kullanılmadı. Uygulamadaki modellerin geometri ve görselleri Forma içinde üretilir.
+[İstikbal’in popüler ürünler sayfası](https://www.istikbal.com.tr/populer-urunler?brand=26&category=2) ve [IKEA modüler kanepeleri](https://www.ikea.com.tr/kategori/moduler-kanepeler) köşeli, ikili, üçlü ve modüler oturma seçeneklerinin belirlenmesine yardımcı oldu. [Kelebek şifonyer ve komodinleri](https://www.kelebek.com/sifonyer?sayfa=1) yatak odası depolama seçenekleri için incelendi. Seçim, mağaza kategorileri ile öne çıkarılan ürün türlerine dayanır. Ülke çapında doğrulanmış bir satış sıralaması kullanılmadı. Uygulamadaki modellerin geometri ve görselleri Forniture 3D içinde üretilir.
 
 Laminat tonlarını seçerken [AGT’nin parke renkleri rehberindeki](https://www.agt.com.tr/trend-onerileri/en-cok-tercih-edilen-laminat-parke-renkleri) beyaz meşe, gri meşe ve açık cevizden yararlanıldı. Taş ve fayans seçeneklerinde [VitrA Cardostone](https://www.vitra.com.tr/v/cardostone) koleksiyonunun bej, beyaz, gri ve antrasit tonları örnek alındı. Doku ve RGB değerleri uygulama için hazırlanmış görsel örneklerdir. Gerçek ürün seçiminde malzeme numunesi ve mekân ışığı ayrıca değerlendirilmelidir.
 

@@ -42,6 +42,7 @@ export const titles = {
   "Eşya listesi": "Eşya listesi",
   Yüzeyler: "Yüzeyler",
 };
+import { itemMime, kindPrefix } from "./Staging";
 import { photo } from "./assets";
 export { photo };
 import { groups, productCount, structures, findProducts } from "./groups";
@@ -204,8 +205,8 @@ export function Catalog({
             onClick={() => start(p.kind)}
             draggable
             onDragStart={(e) => {
-              e.dataTransfer.setData("application/forma", p.kind);
-              e.dataTransfer.setData("application/forma-" + p.kind, p.kind);
+              e.dataTransfer.setData(itemMime, p.kind);
+              e.dataTransfer.setData(kindPrefix + p.kind, p.kind);
               e.dataTransfer.effectAllowed = "copy";
             }}
           >

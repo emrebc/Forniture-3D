@@ -61,6 +61,7 @@ import {
 } from "./outside";
 import { parseProject, projectLimits } from "./validation";
 import {
+  hasProject,
   load,
   save,
   files,
@@ -108,21 +109,20 @@ function initialApartment(): Session | undefined {
   const params = new URLSearchParams(location.search);
   if (
     params.get("plan") !== "110" &&
-    !document.querySelector('meta[name="forma-daire"]')
+    !document.querySelector('meta[name="forniture-3d-daire"]')
   )
     return;
   const overview = params.get("view") === "2d" ? "2d" : "3d";
   const id = "daire-110";
   try {
-    if (localStorage.getItem("forma.project." + id) !== null)
-      return { id, project: load(id), fresh: true, overview };
+    if (hasProject(id)) return { id, project: load(id), fresh: true, overview };
   } catch {
     // Never overwrite an unreadable local copy.
     return { id: uid(), project: daire(), fresh: true, overview };
   }
   return { id, project: daire(), fresh: true, overview };
 }
-function Forma() {
+function Forniture3D() {
   const [session, launch] = useState<Session | undefined>(initialApartment);
   const [creating, create] = useState(false);
   function enter(project: Project, id: string, fresh = false) {
@@ -503,7 +503,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
       if (url) download(p.name + ".png", url);
     } else
       download(
-        p.name + ".forma.json",
+        p.name + ".forniture-3d.json",
         URL.createObjectURL(
           new Blob([JSON.stringify(p, null, 2)], { type: "application/json" }),
         ),
@@ -619,7 +619,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
             }}
           >
             <img src={logo} alt="" />
-            <span>Forma</span>
+            <span>Forniture 3D</span>
           </button>
           <i />
           <div className="menu-root">
@@ -1163,7 +1163,7 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
         </Dialog>
       )}
       {modal === "help" && (
-        <Dialog title="Forma ile ilk adımlar" close={() => dialog(null)}>
+        <Dialog title="Forniture 3D ile ilk adımlar" close={() => dialog(null)}>
           <div className="how">
             <p>
               <b>1. Planınızı çizin</b>İlk köşeyi seçip duvarları çizin. Odayı
@@ -1224,4 +1224,4 @@ function App({ initial, leave }: { initial: Session; leave: () => void }) {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<Forma />);
+createRoot(document.getElementById("root")!).render(<Forniture3D />);

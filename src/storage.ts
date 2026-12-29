@@ -1,30 +1,44 @@
 import type { Project } from "./types";
 import { parseProject } from "./validation";
-const prefix = "forma.project.",
-  activeKey = "forma.active";
+const namespace = "forniture-3d.",
+  legacy = "forma.";
+
+// Read existing plans in place. New saves take precedence over older copies.
+function read(key: string) {
+  return (
+    localStorage.getItem(namespace + key) ?? localStorage.getItem(legacy + key)
+  );
+}
+export function hasProject(id: string) {
+  return read("project." + id) !== null;
+}
 export function load(id: string) {
-  const data = localStorage.getItem(prefix + id);
+  const data = read("project." + id);
   if (!data) throw Error("Proje bulunamadı.");
   return parseProject(data);
 }
 export function save(id: string, p: Project) {
-  localStorage.setItem(prefix + id, JSON.stringify(p));
-  localStorage.setItem(activeKey, id);
+  localStorage.setItem(namespace + "project." + id, JSON.stringify(p));
+  localStorage.setItem(namespace + "active", id);
 }
 export function files() {
   const all: { id: string; name: string; n: number }[] = [];
   try {
-    for (const k of Object.keys(localStorage)) {
-      if (k.startsWith(prefix))
-        try {
-          const id = k.slice(prefix.length),
-            p = load(id);
-          all.push({ id, name: p.name, n: p.rooms.length });
-        } catch {}
+    const ids = new Set<string>();
+    for (const key of Object.keys(localStorage)) {
+      for (const prefix of [namespace + "project.", legacy + "project."]) {
+        if (key.startsWith(prefix)) ids.add(key.slice(prefix.length));
+      }
+    }
+    for (const id of ids) {
+      try {
+        const p = load(id);
+        all.push({ id, name: p.name, n: p.rooms.length });
+      } catch {}
     }
   } catch {}
   try {
-    const id = localStorage.getItem(activeKey);
+    const id = read("active");
     all.sort((a, b) => Number(b.id === id) - Number(a.id === id));
   } catch {}
   return all;
@@ -44,7 +58,7 @@ export function recallView(id: string, project: Project, fresh = false) {
     focus: project.rooms[0].id,
   };
   try {
-    const raw = localStorage.getItem("forma.view." + id);
+    const raw = read("view." + id);
     if (raw && !fresh) {
       const { plan, all, focus } = JSON.parse(raw);
       if (
@@ -65,7 +79,7 @@ export function rememberView(
 ) {
   try {
     localStorage.setItem(
-      "forma.view." + id,
+      namespace + "view." + id,
       JSON.stringify({ plan, all, focus }),
     );
   } catch {}

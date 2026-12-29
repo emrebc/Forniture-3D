@@ -6,7 +6,7 @@ async function data(p: Page) {
   return p.evaluate((): Project =>
     JSON.parse(
       localStorage.getItem(
-        "forma.project." + localStorage.getItem("forma.active"),
+        "forniture-3d.project." + localStorage.getItem("forniture-3d.active"),
       )!,
     ),
   );
@@ -25,8 +25,10 @@ test("110 m² daireyi açar, iç duvarları değiştirir ve teslim edilen planı
   await btn(p, "Dışa aktar").click();
   const pending = p.waitForEvent("download");
   await btn(p, "Proje dosyası (.json)").click();
-  const path = info.outputPath("Daire.forma.json");
-  await (await pending).saveAs(path);
+  const path = info.outputPath("Daire.forniture-3d.json");
+  const download = await pending;
+  expect(download.suggestedFilename()).toMatch(/\.forniture-3d\.json$/);
+  await download.saveAs(path);
   await p.goto("/");
   await btn(p, "Proje aç").click();
   await p.locator("input[type=file]").setInputFiles(path);

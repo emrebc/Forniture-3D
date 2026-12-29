@@ -9,7 +9,7 @@ const read = (p: Page) =>
   p.evaluate((): Project =>
     JSON.parse(
       localStorage.getItem(
-        "forma.project." + localStorage.getItem("forma.active"),
+        "forniture-3d.project." + localStorage.getItem("forniture-3d.active"),
       )!,
     ),
   );
@@ -164,7 +164,7 @@ test("Kapısı çakışan odada diğer doğrulama hataları kapıyı seçip silm
   await p.goto("/");
   await button(p, "Proje aç").click();
   await p.locator("input[type=file]").setInputFiles({
-    name: "duvar.forma.json",
+    name: "duvar.forniture-3d.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ name: "Duvar", rooms: [r] })),
   });

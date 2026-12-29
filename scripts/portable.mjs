@@ -22,18 +22,18 @@ const styles = txt("assets/" + files(".css")[0]).replace(
   /url\(["']?(?:\.\/)?([\w-]+\.woff2)["']?\)/g,
   (_, font) => "url(" + data("assets/" + font, "font/woff2") + ")",
 );
-const logo = data("forma.svg", "image/svg+xml");
+const logo = data("forniture-3d.svg", "image/svg+xml");
 const html = txt("index.html")
   .replace(/<script [^>]*><\/script>/, "")
   .replace(
     /<link rel="stylesheet"[^>]*>/,
     () => "<style>" + styles + "</style>",
   )
-  .replace("./forma.svg", logo)
+  .replace("./forniture-3d.svg", logo)
   .replace(
     "</body>",
     () =>
-      '<script type="module">window.formaAssets=' +
+      '<script type="module">window.forniture3DAssets=' +
       JSON.stringify({ ...all, logo }) +
       ";\n" +
       script +
@@ -43,7 +43,7 @@ const credits = txt("THIRD-PARTY-NOTICES.txt")
   .replaceAll("&", "&amp;")
   .replaceAll("<", "&lt;");
 writeFileSync(
-  resolve("dist/Forma.html"),
+  resolve("dist/Forniture-3D.html"),
   html.replace(
     "</body>",
     () =>
@@ -53,9 +53,9 @@ writeFileSync(
 
 // Standalone review copy opens directly on the furnished 110 m² project.
 writeFileSync(
-  resolve("dist/Forma-110.html"),
-  read(resolve("dist/Forma.html"), "utf8").replace(
+  resolve("dist/Forniture-3D-110.html"),
+  read(resolve("dist/Forniture-3D.html"), "utf8").replace(
     "<head>",
-    '<head><meta name="forma-daire" content="110">',
+    '<head><meta name="forniture-3d-daire" content="110">',
   ),
 );

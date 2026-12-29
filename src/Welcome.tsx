@@ -163,7 +163,7 @@ export default function Welcome({ start, open, apartment }: WelcomeProps) {
       <header className="intro-header">
         <div className="brand">
           <img src={logo} alt="" />
-          <span>Forma</span>
+          <span>Forniture 3D</span>
         </div>
         <button className="outline intro-open" onClick={() => show(true)}>
           <FolderOpen />
@@ -173,7 +173,8 @@ export default function Welcome({ start, open, apartment }: WelcomeProps) {
       <div className="welcome-content">
         <section className="welcome-intro">
           <h1>
-            Forma’ya <br />
+            Forniture 3D’ye
+            <br />
             hoş geldin<span>.</span>
           </h1>
           <p>

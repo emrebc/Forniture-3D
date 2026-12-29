@@ -13,7 +13,7 @@ const project = (...rooms: Room[]): Project => ({ name: "Ölçülerim", rooms })
 const single = (opts: Partial<Item> = {}) =>
   project(makeRoom({ items: [createItem("wardrobe", 150, 100, opts)] }));
 
-describe("Forma file import and browser recovery", () => {
+describe("Forniture 3D file import and browser recovery", () => {
   it("round-trips the furnished demo, including optional boolean settings", () => {
     const original = sample();
     original.rooms[0].items[0].locked = true;

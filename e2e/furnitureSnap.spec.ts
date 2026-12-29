@@ -7,7 +7,7 @@ const read = (page: Page) =>
   page.evaluate((): Project =>
     JSON.parse(
       localStorage.getItem(
-        "forma.project." + localStorage.getItem("forma.active"),
+        "forniture-3d.project." + localStorage.getItem("forniture-3d.active"),
       )!,
     ),
   );
@@ -20,7 +20,7 @@ async function openPair(p: Page, plan = true, close = false) {
   await p.goto("/");
   await button(p, "Proje aç").click();
   await p.locator("input[type=file]").setInputFiles({
-    name: "dolaplar.forma.json",
+    name: "dolaplar.forniture-3d.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ name: "Dolaplar", rooms: [room] })),
   });

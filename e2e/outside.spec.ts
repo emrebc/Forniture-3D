@@ -8,7 +8,7 @@ const read = (p: Page) =>
   p.evaluate((): Project =>
     JSON.parse(
       localStorage.getItem(
-        "forma.project." + localStorage.getItem("forma.active"),
+        "forniture-3d.project." + localStorage.getItem("forniture-3d.active"),
       )!,
     ),
   );
@@ -19,7 +19,7 @@ async function open(p: Page, empty = false) {
   await p.goto("/");
   await button(p, "Proje aç").click();
   await p.locator("input[type=file]").setInputFiles({
-    name: "park.forma.json",
+    name: "park.forniture-3d.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ name: "Salon", rooms: [room] })),
   });
@@ -186,7 +186,7 @@ test("Katalogdan doğrudan plan dışına bırakılır ve Tüm ev görünümünd
   expect(parked.rooms[0].items).toHaveLength(0);
   parked.rooms.push(blankRoom("Hobi", 360, 400, 500));
   await p.locator("input[type=file]").setInputFiles({
-    name: "iki-oda.forma.json",
+    name: "iki-oda.forniture-3d.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(parked)),
   });

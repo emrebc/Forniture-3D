@@ -7,7 +7,7 @@ function saved(p: Page) {
   return p.evaluate((): Project =>
     JSON.parse(
       localStorage.getItem(
-        "forma.project." + localStorage.getItem("forma.active"),
+        "forniture-3d.project." + localStorage.getItem("forniture-3d.active"),
       )!,
     ),
   );
@@ -125,4 +125,38 @@ test("Salonda kiriş ve iki yöndeki duvar detayı alan, çakışma ve geçmişl
     "true",
   );
   expect(await saved(p)).toEqual(data);
+});
+
+test("Eski kayıt ve görünüm açılır, sonraki kayıtta plan listede tek kalır", async ({
+  page: p,
+}) => {
+  await p.goto("/?plan=110&view=2d");
+  await expect(button(p, "Oda seç")).toBeVisible();
+  const project = await saved(p);
+  await p.evaluate((project) => {
+    localStorage.clear();
+    localStorage.setItem("forma.project.daire-110", JSON.stringify(project));
+    localStorage.setItem("forma.active", "daire-110");
+    localStorage.setItem(
+      "forma.view.daire-110",
+      JSON.stringify({
+        plan: true,
+        all: false,
+        focus: project.rooms[3].id,
+      }),
+    );
+  }, project);
+  await p.goto("/");
+  await expect(p).toHaveTitle(/Forniture 3D/);
+  await button(p, "Proje aç").click();
+  await p.locator(".saved-list button").click();
+  await expect(button(p, "Oda seç")).toContainText(project.rooms[3].name);
+  await expect(p.locator(".modes button").first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(await saved(p)).toEqual(project);
+  await button(p, "Karşılama sayfası").click();
+  await button(p, "Proje aç").click();
+  await expect(p.locator(".saved-list button")).toHaveCount(1);
 });

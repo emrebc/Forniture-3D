@@ -1,4 +1,11 @@
-import { Staging, type Tray } from "./Staging";
+import {
+  Staging,
+  type Tray,
+  itemMime,
+  kindPrefix,
+  indexPrefix,
+  stagedMime,
+} from "./Staging";
 import { useRef, useLayoutEffect, useState, useMemo } from "react";
 import type { PointerEvent, DragEvent, ReactNode } from "react";
 import {
@@ -707,24 +714,18 @@ export function Workspace({
     } else if (d.mode === "rooms" && d.r) pick(d.r);
   }
   function native(e: DragEvent, drop = false) {
-    if (!e.dataTransfer.types.includes("application/forma")) return;
+    if (!e.dataTransfer.types.includes(itemMime)) return;
     e.preventDefault();
     const ground = studio.current!.floor(local(e));
     const kind = Array.from(e.dataTransfer.types)
-      .find((m) => m.startsWith("application/forma-"))
-      ?.slice(18);
+      .find((m) => m.startsWith(kindPrefix))
+      ?.slice(kindPrefix.length);
     const type = catalog.find((c) => c.kind.toLowerCase() === kind)?.kind;
-    const entry = e.dataTransfer.types.find((t) =>
-      t.startsWith("application/forma-index-"),
-    );
+    const entry = e.dataTransfer.types.find((t) => t.startsWith(indexPrefix));
     const stored = entry
       ? tray.items[Number(entry.split("-").at(-1))]
       : undefined;
-    if (
-      stored &&
-      drop &&
-      e.dataTransfer.getData("application/forma-staged") !== stored.id
-    )
+    if (stored && drop && e.dataTransfer.getData(stagedMime) !== stored.id)
       return;
     if (!stored && !type) return;
     const item = stored || dragKind || sized(type!, room);

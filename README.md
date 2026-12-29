@@ -1,8 +1,10 @@
-# Forma
+# Forniture 3D
+
+[Uygulamayı aç](https://forniture.emrebc.com/) · [Eşyalı 3+1 daireyi incele](https://forniture.emrebc.com/?plan=110&view=3d)
 
 Kendi ölçülerinizle oda çizin, eşyalarınızı yerleştirin ve aynı evi 2B planda veya 3B olarak inceleyin. Arayüz Türkçe. Projeler tarayıcıda saklanır.
 
-![Forma karşılama ekranı ve döndürülebilen örnek salon](docs/acilis.png)
+![Forniture 3D karşılama ekranı ve döndürülebilen örnek salon](docs/acilis.png)
 
 ## Çalıştırma
 
@@ -13,13 +15,13 @@ npm ci
 npm start
 ```
 
-Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL 2 gerekir. Üretim paketini oluşturmak için `npm run build`, önizlemek için `npm run preview` kullanın. `npm run portable` ile üretilen `dist/Forma.html` tek başına açılır ve internet gerektirmez. GitHub Actions başarılı olduğunda bu dosyayı Forma adlı çıktı paketinden indirebilirsiniz.
+Vite yerel sunucuyu başlatır ve tarayıcıyı açar. 3B görünüm için WebGL 2 gerekir. Üretim paketini oluşturmak için `npm run build`, önizlemek için `npm run preview` kullanın. `npm run portable` ile üretilen `dist/Forniture-3D.html` tek başına açılır ve internet gerektirmez. GitHub Actions başarılı olduğunda bu dosyayı Forniture 3D adlı çıktı paketinden indirebilirsiniz.
 
 ## Eşyalı 3+1 daire
 
 **Proje aç → 110 m² · 3+1 daire** ile üzerinde çalışabileceğiniz yeni bir kopya açılır. Daire 11 × 10 m iç ölçüye sahiptir. Net alan hesabına duvar kalınlıkları dahil değildir. Sağdaki girişten başlayan ters L biçimli hol, yedi bölüme açılır. Üçüncü oda giyinme odası olarak düzenlenmiştir. Banyo ve küçük WC mobilyasızdır.
 
-- Yerel uygulama adresinin sonuna `?plan=110&view=2d` veya `?plan=110&view=3d` eklediğinizde doğrudan aynı kayıtlı dairenin ilgili görünümü açılır. `npm run portable` ayrıca bu daireyle açılan `dist/Forma-110.html` dosyasını üretir.
+- Yerel uygulama adresinin sonuna `?plan=110&view=2d` veya `?plan=110&view=3d` eklediğinizde doğrudan aynı kayıtlı dairenin ilgili görünümü açılır. `npm run portable` ayrıca bu daireyle açılan `dist/Forniture-3D-110.html` dosyasını üretir.
 - **Tüm ev → 3B Görünüm** ekranında sağ üstteki kesit düğmesiyle iç duvarları alçaltıp yükseltebilirsiniz. Kesit görünümünde ortak kapı açıklıkları korunur. Tek odada duvarlar normal yüksekliğinde görünür.
 - **Yüzeyler** panelinde ahşap parke, laminat, balıksırtı, seramik veya taş seçebilirsiniz. Mutfak ve gardırop köşelerinde kapak sayısını sıfır yaparak kör köşe oluşturabilirsiniz. İki kolun kapak sayıları ayrı ayrı değiştirilebilir.
 - **Dışa aktar** menüsü, ekrandaki görünümü PNG veya bütün daireyi düzenlenebilir JSON dosyası olarak kaydeder. Dosya içe aktarıldığında birden fazla oda varsa tam kat planı açılır.
@@ -73,7 +75,7 @@ Odayı oluşturduktan sonra **Yapı → Kiriş ve duvar detayı** bölümünü a
 
 ## Kayıt ve paylaşım
 
-Karşılama sayfasında **Proje aç** ile kayıtlı planı, JSON dosyasını veya örnek evi açın. Kayıtlı plan son seçilen oda ve 2B ya da 3B görünümle açılır. Editörde sol üstteki Forma logosu karşılama sayfasına döner. **Dışa aktar → Proje dosyası** onaylanmış yerleşimleri JSON olarak kaydeder. **Dosyadan aç** ile aynı dosyayı farklı bir cihaza aktarmak mümkündür. PNG çıktısı o andaki kamera açısını, ölçüleri ve onaylanan eşyaları içerir.
+Karşılama sayfasında **Proje aç** ile kayıtlı planı, JSON dosyasını veya örnek evi açın. Kayıtlı plan son seçilen oda ve 2B ya da 3B görünümle açılır. Editörde sol üstteki Forniture 3D logosu karşılama sayfasına döner. **Dışa aktar → Proje dosyası** onaylanmış yerleşimleri JSON olarak kaydeder. **Dosyadan aç** ile aynı dosyayı farklı bir cihaza aktarmak mümkündür. PNG çıktısı o andaki kamera açısını, ölçüleri ve onaylanan eşyaları içerir.
 
 Kayıtlar tarayıcı ve adres bazındadır. Tarayıcı verileri silindiğinde, özel oturum kapandığında veya tek dosya taşındığında yerel kayıtlar kaybolabilir. Önemli projeleri JSON olarak yedekleyin. Bir sunucu hesabı veya bulut eşitlemesi yoktur.
 

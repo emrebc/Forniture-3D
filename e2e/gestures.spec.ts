@@ -8,7 +8,7 @@ const items = (p: Page) =>
   p.evaluate(() => {
     const project: Project = JSON.parse(
       localStorage.getItem(
-        "forma.project." + localStorage.getItem("forma.active"),
+        "forniture-3d.project." + localStorage.getItem("forniture-3d.active"),
       )!,
     );
     return project.rooms[0].items;
@@ -17,7 +17,7 @@ async function openRoom(p: Page) {
   await p.goto("/");
   await button(p, "Proje aç").click();
   await p.locator("input[type=file]").setInputFiles({
-    name: "oda.forma.json",
+    name: "oda.forniture-3d.json",
     mimeType: "application/json",
     buffer: Buffer.from(
       JSON.stringify({

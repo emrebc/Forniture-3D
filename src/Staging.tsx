@@ -7,6 +7,11 @@ import { catalog } from "./catalog";
 import { Icon } from "./common";
 import "./staging.css";
 
+export const itemMime = "application/forniture-3d";
+export const kindPrefix = itemMime + "-";
+export const indexPrefix = itemMime + "-index-";
+export const stagedMime = itemMime + "-staged";
+
 export type Tray = {
   items: Item[];
   open: boolean;
@@ -41,8 +46,8 @@ export function Staging({
       aria-label="Proje çalışma alanı"
       onDragOver={(e) => {
         if (
-          e.dataTransfer.types.includes("application/forma") &&
-          !e.dataTransfer.types.includes("application/forma-staged")
+          e.dataTransfer.types.includes(itemMime) &&
+          !e.dataTransfer.types.includes(stagedMime)
         ) {
           e.preventDefault();
           e.currentTarget.dataset.over = "true";
@@ -56,10 +61,9 @@ export function Staging({
         e.preventDefault();
         delete e.currentTarget.dataset.over;
         const type = catalog.find(
-          (p) => p.kind === e.dataTransfer.getData("application/forma"),
+          (p) => p.kind === e.dataTransfer.getData(itemMime),
         );
-        if (type && !e.dataTransfer.types.includes("application/forma-staged"))
-          add(type.kind);
+        if (type && !e.dataTransfer.types.includes(stagedMime)) add(type.kind);
       }}
     >
       <button
@@ -110,12 +114,9 @@ export function Staging({
                   onDragEnd={() => drag(false)}
                   onDragStart={(e) => {
                     drag(true);
-                    e.dataTransfer.setData("application/forma", i.kind);
-                    e.dataTransfer.setData("application/forma-staged", i.id);
-                    e.dataTransfer.setData(
-                      "application/forma-index-" + n,
-                      i.id,
-                    );
+                    e.dataTransfer.setData(itemMime, i.kind);
+                    e.dataTransfer.setData(stagedMime, i.id);
+                    e.dataTransfer.setData(indexPrefix + n, i.id);
                     e.dataTransfer.effectAllowed = "move";
                   }}
                 >

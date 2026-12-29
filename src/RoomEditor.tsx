@@ -535,6 +535,7 @@ export default function RoomEditor({
       setFuture([...future, sketch]);
     }
     setSketch(target);
+    svg.current?.focus({ preventScroll: true });
     resetSelection();
   }
   const eraseLabel = tail.length
@@ -1087,7 +1088,7 @@ export default function RoomEditor({
               onClick={requestClose}
             >
               <img src={logo} alt="" />
-              <span>Forma</span>
+              <span>Forniture 3D</span>
             </button>
           ) : (
             <span className="re-icon">
